@@ -2686,9 +2686,10 @@ the returned completion table can access the filesystem."
      (lambda (string predicate action)
        (cl-check-type string string)
        (cl-check-type predicate (or function null))
-       (when-let* ((root (bazel--repo-root dir))
-                   (package (bazel--package-name dir root)))
-         (let ((case-fold-search completion-ignore-case)
+       (when-let* ((root (bazel--repo-root dir)))
+         (let ((package (and (bazel--package-dir-p dir)
+                             (bazel--package-name dir root)))
+               (case-fold-search completion-ignore-case)
                (search-spaces-regexp nil))
            ;; We dynamically generate and use a helper completion table based on
            ;; the provided prefix pattern.
@@ -2701,14 +2702,15 @@ the returned completion table can access the filesystem."
 (defun bazel--target-completion-table-1
     (root package pattern only-tests string)
   "Return a completion table completing STRING to a Bazel target or pattern.
-ROOT is the repository root directory, and PACKAGE is the current
-package name.  If PATTERN is non-nil, complete target patterns
-and skip files.  If ONLY-TESTS is non-nil, restrict rule target
-completion to test targets.  This is a helper function for
+ROOT is the repository root directory.  PACKAGE is the current package
+name, or nil if we’re completing from a directory that’s not a Bazel
+package.  If PATTERN is non-nil, complete target patterns and skip
+files.  If ONLY-TESTS is non-nil, restrict rule target completion to
+test targets.  This is a helper function for
 ‘bazel--target-completion-table’."
-  (declare (ftype (function (string string t t string) t)))
+  (declare (ftype (function (string (or string null) t t string) t)))
   (cl-check-type root string)
-  (cl-check-type package string)
+  (cl-check-type package (or string null))
   (cl-check-type string string)
   ;; The cases below shouldn’t rebind the PACKAGE or ROOT parameters due to
   ;; https://bugs.gnu.org/53071.
@@ -2723,10 +2725,11 @@ completion to test targets.  This is a helper function for
      ;; repository, since these are the most common patterns.  Also offer “@” to
      ;; select external repositories.
      (completion-table-merge
-      (bazel--target-completion-table-2 root "" package pattern only-tests
-                                        :colon)
+      (when package
+        (bazel--target-completion-table-2 root "" package pattern only-tests
+                                          :colon))
       ;; Relative subpackages are only allowed in target patterns.
-      (when pattern
+      (when (and package pattern)
         (bazel--target-package-completion-table root "" package pattern))
       '("//" "@")))
     ((rx bos (let prefix ?@) (* (not (any ?: ?/))) eos)
@@ -2788,26 +2791,29 @@ completion to test targets.  This is a helper function for
      (bazel--completion-table-with-prefix prefix
        (bazel--target-package-completion-table root (or repo "") "" pattern)))
     ((rx bos (let prefix ?:) (* (not (any ?:))) eos)
-     ;; Target pattern relative to the current package.
-     (bazel--completion-table-with-prefix prefix
-       (bazel--target-completion-table-2 root "" package pattern
-                                         only-tests nil)))
+     ;; Target pattern relative to the current package.  Bazel accepts this only
+     ;; if the current directory is a package.
+     (when package
+       (bazel--completion-table-with-prefix prefix
+         (bazel--target-completion-table-2 root "" package pattern
+                                           only-tests nil))))
     ((rx bos (+ (not (any ?:))) ?/ eos)
      ;; Subpackage or subdirectory of the current package followed by a slash.
      ;; Normally followed by another package name or wildcard, but can also be a
      ;; target name containing a slash.  The interpretation of this clause
      ;; differs between target patterns and labels in BUILD files.
-     (if pattern
-         (bazel--target-package-completion-table root "" package pattern)
-       (bazel--target-completion-table-2 root "" package pattern
-                                         only-tests nil)))
+     (when package
+       (if pattern
+           (bazel--target-package-completion-table root "" package pattern)
+         (bazel--target-completion-table-2 root "" package pattern
+                                           only-tests nil))))
     ((rx bos
          (let prefix (let subpackage (+ (not (any ?:)))) ?:)
          (* (not (any ?:)))
          eos)
      ;; Target pattern in a subpackage of the current package.  Must be
      ;; followed by a target name or wildcard.
-     (when pattern
+     (when (and package pattern)
        (let ((pkg (if (string-empty-p package)
                       subpackage
                     (concat package "/" subpackage))))
@@ -2817,11 +2823,13 @@ completion to test targets.  This is a helper function for
     ((rx bos (+ (not (any ?:))) eos)
      ;; Something else, could be either a target or a subpackage of the current
      ;; package.  Prefer targets.
-     (completion-table-merge
-      (bazel--target-completion-table-2 root "" package pattern only-tests
-                                        :colon)
-      (when pattern
-        (bazel--target-package-completion-table root "" package pattern))))))
+     (when package
+       (completion-table-merge
+        (bazel--target-completion-table-2 root "" package pattern only-tests
+                                          :colon)
+        (when pattern
+          (bazel--target-package-completion-table root "" package
+                                                  pattern)))))))
 
 (eval-when-compile
   (defmacro bazel--make-conjunction (predicate arg &rest body)
