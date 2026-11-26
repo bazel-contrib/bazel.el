@@ -822,6 +822,7 @@ This function (or its return value) can be used for the value
    ["Find REPO.bazel file" bazel-find-repo-file]
    ["Find package directory" bazel-find-package-dir]
    ["Find repository root directory" bazel-find-repo-root]
+   ["Find external repository directory" bazel-find-external-repo]
    ["Format buffer with Buildifier" bazel-buildifier
     (derived-mode-p 'bazel-mode)]
    ["Insert bazel_dep statement..." bazel-insert-dependency
@@ -1476,6 +1477,40 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
                    (user-error "File is not in a Bazel repository"))))
     (dired root))
   nil)
+
+;;;###autoload
+(defun bazel-find-external-repo (apparent-name)
+  "Find the root directory of the external repository with the APPARENT-NAME.
+Interactively, prompt for the apparent repository name."
+  (declare (ftype (function (string) null))
+           (interactive-only t))
+  (interactive (list (bazel--read-apparent-repo-name)))
+  (cl-check-type apparent-name string)
+  (when (string-empty-p apparent-name)
+    (user-error "Please enter an apparent repository name"))
+  (let* ((file (or buffer-file-name default-directory
+                   (user-error "Buffer doesn’t visit a file or directory")))
+         (root (or (bazel--repo-root file)
+                   (user-error "File is not in a Bazel repository")))
+         (dir (or (bazel--external-repo-root apparent-name root)
+                  (user-error "Root directory for repository %s not found"
+                              apparent-name))))
+    (dired dir))
+  nil)
+
+(defun bazel--read-apparent-repo-name ()
+  "Prompt user for an external repository name, with completion."
+  (declare (ftype (function () string)))
+  ;; Exclude the empty (main) repository.
+  (let ((completion-regexp-list (cons (rx anychar) completion-regexp-list)))
+    (completing-read "Apparent repository name: "
+                     (when-let* ((file (or buffer-file-name default-directory)))
+                       ;; Compute repository root and mapping lazily.
+                       (completion-table-dynamic
+                        (lambda (_string)
+                          (when-let* ((root (bazel--repo-root file)))
+                            (bazel--repo-mapping root)))))
+                     nil 'confirm-after-completion)))
 
 ;;;; ‘find-file-at-point’ support for ‘bazel-mode’
 

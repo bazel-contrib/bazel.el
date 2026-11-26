@@ -1415,6 +1415,37 @@ Process buildifier exited abnormally with code 1
         (should (derived-mode-p #'dired-mode))
         (should (file-equal-p default-directory dir))))))
 
+(ert-deftest bazel-find-external-repo ()
+  (bazel-test--with-workspace dir "find-external-repo.org"
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "MODULE.bazel" dir) :visit)
+      (let ((bazel-command (list (expand-file-name "bazel.mock" dir))))
+        (ert-info ("Main repository is not accepted")
+          (should-error (bazel-find-external-repo "") :type 'user-error))
+        (ert-info ("Unknown repository is not accepted")
+          (should-error (bazel-find-external-repo "unknown") :type 'user-error))
+        (ert-info ("Valid external repository runs Dired")
+          (save-current-buffer
+            (bazel-test--with-buffers
+              (ert-simulate-command '(bazel-find-external-repo "ext"))
+              (should (derived-mode-p #'dired-mode))
+              (should
+               (file-equal-p
+                default-directory
+                (expand-file-name "bazel-output-base/external/ext+" dir))))))
+        (ert-info ("Verify completion")
+          (let* ((collections ())
+                 (completing-read-function
+                  (lambda (_prompt collection &rest _args)
+                    (push collection collections)
+                    "unknown")))
+            (should-error (call-interactively #'bazel-find-external-repo)
+                          :type 'user-error)
+            (should collections)
+            (should-not (cdr collections))
+            (should (equal (all-completions "" (car collections))
+                           '("" "ext")))))))))
+
 ;;;; Test helpers
 
 (put #'looking-at-p 'ert-explainer #'bazel-test--explain-looking-at-p)
