@@ -98,7 +98,7 @@ see [[info:Emacs#FFAP][FFAP]].
 
 The Bazel modes integrate with the Buildifier program.  For more information
 about Buildifier, see
-[[https://github.com/bazelbuild/buildtools/tree/master/buildifier][the
+[[https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md][the
 Buildifier documentation]].
 
 #+CINDEX: Flymake
@@ -171,7 +171,7 @@ automatically attempt to make targets visible to dependent packages as needed.
 You can also set the option to ~ask~ if you prefer Emacs to first prompt you to
 confirm each such change.  To edit =BUILD= files, Emacs will use the Buildozer
 program (see
-[[https://github.com/bazelbuild/buildtools/blob/master/buildozer/README.md][Buildozer]]).
+[[https://github.com/bazel-contrib/buildtools/blob/main/buildozer/README.md][Buildozer]]).
 If you don’t have Buildozer in your ~PATH~, you can customize the location of
 the Buildozer program though the user option ~bazel-buildozer-command~.
 

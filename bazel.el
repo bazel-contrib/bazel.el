@@ -87,7 +87,7 @@ Bazel options that are really Emacs-specific, such as
   :group 'bazel
   :link '(custom-manual "(bazel.el) Customization")
   :link '(url-link
-          "https://github.com/bazelbuild/buildtools/tree/master/buildifier"))
+          "https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md"))
 
 (defcustom bazel-buildozer-command '("buildozer")
   "Command and options to run Buildozer."
@@ -96,7 +96,7 @@ Bazel options that are really Emacs-specific, such as
   :group 'bazel
   :link '(custom-manual "(bazel.el) Running Bazel")
   :link '(url-link
-          "https://github.com/bazelbuild/buildtools/blob/master/buildozer/README.md"))
+          "https://github.com/bazel-contrib/buildtools/blob/main/buildozer/README.md"))
 
 (defcustom bazel-buildifier-before-save nil
   "Specifies whether to run Buildifier in `before-save-hook'."
@@ -105,7 +105,7 @@ Bazel options that are really Emacs-specific, such as
   :group 'bazel
   :link '(custom-manual "(bazel.el) Buildifier")
   :link '(url-link
-          "https://github.com/bazelbuild/buildtools/tree/master/buildifier"))
+          "https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md"))
 
 (defun bazel--initialize-test-at-point-functions (option value)
   "Initialize the option ‘bazel-test-at-point-functions’.
@@ -200,7 +200,7 @@ If TYPE is nil, detect the file type from the current major mode
 and visited filename, if available.  Otherwise, TYPE must be one
 of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, or
 ‘default’, corresponding to the file types documented at URL
-‘https://github.com/bazelbuild/buildtools/tree/master/buildifier#usage’."
+‘https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md#usage’."
   (declare (ftype (function
                    (&optional (member build bzl workspace module default))
                    null)))
@@ -261,7 +261,7 @@ of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, or
   "Regular expression identifying magic comments known to Buildifier.
 
 Many of these are documented at
-URL `https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md'.
+URL ‘https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md’.
 
 The magic comments \"keep sorted\", \"do not sort\", and
 \"buildifier: leave-alone\" don't look to be documented, but are
@@ -838,7 +838,7 @@ Buildifier process for the current buffer.")
   "Flymake backend function for ‘bazel-mode’.
 Use REPORT-FN to report linter warnings found by Buildifier.  See
 URL
-‘https://github.com/bazelbuild/buildtools/blob/master/buildifier/README.md’
+‘https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md’
 for how to install Buildifier.  The function ‘bazel-mode’ adds
 this function to ‘flymake-diagnostic-functions’.  See Info node
 ‘(Flymake) Backend functions’ for details about Flymake
@@ -920,7 +920,7 @@ list."
   "Return Flymake diagnostics for the Buildifier report in OUTPUT-BUFFER.
 OUTPUT-BUFFER should contain a JSON report for the file visited
 by the current buffer as described in URL
-‘https://github.com/bazelbuild/buildtools/blob/master/buildifier/README.md#file-diagnostics-in-json’.
+‘https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md#file-diagnostics-in-json’.
 All filenames in OUTPUT-BUFFER are ignored; all messages are
 attached to the current buffer.  Return a list of Flymake
 diagnostics; see Info node ‘(Flymake) Backend functions’ for
@@ -945,7 +945,7 @@ details."
   "Return a Flymake diagnostic for the Buildifier WARNING.
 WARNING should be a hashtable containing a single warning, as
 described in URL
-‘https://github.com/bazelbuild/buildtools/blob/master/buildifier/README.md#file-diagnostics-in-json’."
+‘https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md#file-diagnostics-in-json’."
   (declare (ftype (function (hash-table) t)))
   (cl-check-type warning hash-table)
   (let* ((case-fold-search nil)
@@ -3021,7 +3021,7 @@ for the lexical syntax of labels."
             ;; @repository
             ;; This syntax isn’t documented in
             ;; https://bazel.build/concepts/labels, but follows from
-            ;; https://github.com/bazelbuild/buildtools/blob/v6.3.3/build/rewrite.go#L260-L261.
+            ;; https://github.com/bazel-contrib/buildtools/blob/v6.3.3/build/rewrite.go#L260-L261.
             (seq ?@ (let repository (+ (not (any ?: ?/)))))
             ;; //package:target
             (seq "//" (let package (* (not (any ?:))))
