@@ -1473,6 +1473,8 @@ See Info node ‘(org) Extracting Source Code’."
      temp-file)
     (with-temp-buffer
       ;; ‘file-name-unquote’ is required due to https://bugs.gnu.org/80718.
+      ;; TODO: Remove file-name-unquote once we drop support
+      ;; for Emacs 30 and 31.
       (insert-file-contents (file-name-unquote temp-file) :visit)
       (setq default-directory (file-name-directory temp-file))
       (org-mode)
