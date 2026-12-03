@@ -234,7 +234,7 @@ of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, or
             (goto-char (point-max))
             (insert ?\n "Process buildifier "
                     (if (stringp return-code)
-                        (downcase return-code)  ; signal name
+                        (downcase return-code) ; signal name
                       (format "exited abnormally with code %d" return-code))
                     ?\n)
             (goto-char (point-min))
