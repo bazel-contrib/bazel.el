@@ -214,13 +214,14 @@ of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, or
     (bazel--with-temp-file temp-file
         (make-nearby-temp-file "buildifier-input-")
       (write-region (point-min) (point-max) temp-file nil :silent)
-      (let* ((default-directory directory)
+      (let* ((command `(,bazel-buildifier-command
+                        ,@(bazel--buildifier-file-flags type input-file)
+                        "--" ,(file-name-unquote (file-local-name temp-file))))
+             (default-directory directory)
              (inhibit-read-only t)
              (process-file-side-effects t)
-             (return-code
-              (apply #'process-file bazel-buildifier-command nil temp-buffer nil
-                     `(,@(bazel--buildifier-file-flags type input-file)
-                       "--" ,(file-name-unquote (file-local-name temp-file))))))
+             (return-code (apply #'process-file (car command) nil temp-buffer
+                                 nil (cdr command))))
         (if (eq return-code 0)
             (progn
               (insert-file-contents temp-file nil nil nil :replace)
