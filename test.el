@@ -93,19 +93,16 @@ first using ‘bazel-test--tangle’."
 Execute BODY with the buffer that visits FILENAME current.  Kill
 that buffer once BODY finishes."
     (declare (ftype (function (t &rest t) t)) (debug t) (indent 1))
-    (cl-with-gensyms (previous-buffers buffer)
-      (cl-once-only (filename)
+    (cl-once-only (filename)
+      (cl-with-gensyms (absname)
         `(ert-info (,filename :prefix "Visited test file: ")
-           (access-file ,filename "Visiting test file")
-           (let ((,previous-buffers (buffer-list))
-                 (,buffer (find-file-noselect ,filename)))
-             (unwind-protect
-                 (with-current-buffer ,buffer
-                   ,@body)
-               ;; Kill the buffer only if ‘find-file-noselect’ has generated
-               ;; a new one.
-               (unless (memq ,buffer ,previous-buffers)
-                 (kill-buffer ,buffer))))))))
+           (let ((,absname (expand-file-name ,filename)))
+             (with-temp-buffer
+               (insert-file-contents ,filename :visit)
+               (setq default-directory (file-name-directory ,absname)
+                     buffer-file-truename (file-truename ,absname))
+               (after-find-file)
+               ,@body))))))
 
   (defmacro bazel-test--with-buffers (&rest body)
     "Evaluate BODY and kill all buffers that it created."
