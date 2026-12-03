@@ -198,14 +198,15 @@ finishes, delete the temporary file."
   "Format current buffer using Buildifier.
 If TYPE is nil, detect the file type from the current major mode
 and visited filename, if available.  Otherwise, TYPE must be one
-of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, or
-‘default’, corresponding to the file types documented at URL
+of the symbols ‘build’, ‘bzl’, ‘workspace’, ‘module’, ‘repo’, ‘vendor’,
+or ‘default’, corresponding to the file types documented at URL
 ‘https://github.com/bazel-contrib/buildtools/blob/main/buildifier/README.md#usage’."
-  (declare (ftype (function
-                   (&optional (member build bzl workspace module default))
-                   null)))
+  (declare (ftype (function (&optional (member build bzl workspace module
+                                               repo vendor default))
+                            null)))
   (interactive "*" bazel-mode)
-  (cl-check-type type (member nil build bzl workspace module default))
+  (cl-check-type type (member nil build bzl workspace module
+                              repo vendor default))
   (let ((directory default-directory)
         (input-file buffer-file-name)
         (temp-buffer (temp-buffer-window-setup "*buildifier*"))
