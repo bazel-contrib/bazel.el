@@ -2651,9 +2651,10 @@ MODULE.bazel file or any of its known segments change."
   (declare (ftype (function (string) null)))
   (cl-check-type dir string)
   (dolist (file (cons (expand-file-name "MODULE.bazel" dir)
-                      (directory-files dir :full
-                                       (rx bos (+ nonl) ?. "MODULE.bazel" eos)
-                                       :nosort 10)))
+                      (ignore-error file-error
+                        (directory-files dir :full
+                                         (rx bos (+ nonl) ?. "MODULE.bazel" eos)
+                                         :nosort 10))))
     (ignore-error file-notify-error
       (file-notify-add-watch file '(change) #'bazel--invalidate-repo-mapping)))
   nil)
