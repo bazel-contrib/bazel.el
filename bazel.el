@@ -114,18 +114,19 @@ of the OPTION and VALUE arguments."
   (declare (ftype (function (symbol t) null)))
   (cl-check-type option symbol)
   (dolist (function (eval value t))
-    (add-hook option function 80))
+    (add-hook option function (if (eq function #'which-function) 80 10)))
   nil)
 
-(defcustom bazel-test-at-point-functions '(which-function)
+(defcustom bazel-test-at-point-functions
+  '(bazel-c++-test-at-point bazel-go-test-at-point which-function)
   "Abnormal hook to find a test case at point.
 Each function in this hook should check whether it recognizes the
 area around point as a test case, and return a string that can be
 used as value for Bazel’s --test_filter option if so.  The
-default value of this option includes ‘which-function’ at low
-priority."
+default value of this option includes functions for some known
+programming modes, as well as ‘which-function’ at low priority."
   :type 'hook
-  :options '(which-function)
+  :options '(bazel-c++-test-at-point bazel-go-test-at-point which-function)
   :initialize #'bazel--initialize-test-at-point-functions
   :risky t
   :group 'bazel
@@ -2320,14 +2321,10 @@ was found."
 
 ;;;; Language-specific support
 
-(add-hook 'c++-mode-hook #'bazel-c++-mode-hook)
-
 (defun bazel-c++-mode-hook ()
-  "Set up ‘c++-mode’ to work with Bazel.
-Added to ‘c++-mode-hook’."
-  (declare (ftype (function () null)))
-  (add-hook 'bazel-test-at-point-functions #'bazel-c++-test-at-point
-            nil :local)
+  "This function is obsolete and does nothing."
+  (declare (ftype (function () null))
+           (obsolete "it does nothing." "0.2.0"))
   nil)
 
 (defun bazel-c++-test-at-point ()
@@ -2335,30 +2332,27 @@ Added to ‘c++-mode-hook’."
 Useful for ‘bazel-test-at-point-functions’.
 See URL ‘https://google.github.io/googletest/primer.html’."
   (declare (ftype (function () (or string null))))
-  (save-excursion
-    (let ((case-fold-search nil)
-          (search-spaces-regexp nil))
-      (and (beginning-of-defun)
-           ;; Right now we only support Googletest.  See
-           ;; https://google.github.io/googletest/primer.html.
-           (looking-at (rx bol (or "TEST" "TEST_F") (* (syntax whitespace)) ?\(
-                           (* (syntax whitespace))
-                           (group (+ (or (syntax word) (syntax symbol))))
-                           (* (syntax whitespace)) ?, (* (syntax whitespace))
-                           (group (+ (or (syntax word) (syntax symbol))))
-                           (* (syntax whitespace)) ?\)))
-           ;; https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests.
-           (concat (match-string-no-properties 1) "."
-                   (match-string-no-properties 2))))))
-
-(add-hook 'go-mode-hook #'bazel-go-mode-hook)
+  (when (derived-mode-p #'c++-mode)
+    (save-excursion
+      (let ((case-fold-search nil)
+            (search-spaces-regexp nil))
+        (and (beginning-of-defun)
+             ;; Right now we only support Googletest.  See
+             ;; https://google.github.io/googletest/primer.html.
+             (looking-at (rx bol (or "TEST" "TEST_F") (* (syntax whitespace))
+                             ?\( (* (syntax whitespace))
+                             (group (+ (or (syntax word) (syntax symbol))))
+                             (* (syntax whitespace)) ?, (* (syntax whitespace))
+                             (group (+ (or (syntax word) (syntax symbol))))
+                             (* (syntax whitespace)) ?\)))
+             ;; https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests.
+             (concat (match-string-no-properties 1) "."
+                     (match-string-no-properties 2)))))))
 
 (defun bazel-go-mode-hook ()
-  "Set up ‘go-mode’ to work with Bazel.
-Added to ‘go-mode-hook’."
-  (declare (ftype (function () null)))
-  (add-hook 'bazel-test-at-point-functions #'bazel-go-test-at-point
-            nil :local)
+  "This function is obsolete and does nothing."
+  (declare (ftype (function () null))
+           (obsolete "it does nothing." "0.2.0"))
   nil)
 
 (defun bazel-go-test-at-point ()
@@ -2366,21 +2360,22 @@ Added to ‘go-mode-hook’."
 Useful for ‘bazel-test-at-point-functions’.
 See URL ‘https://pkg.go.dev/testing’."
   (declare (ftype (function () (or string null))))
-  (save-excursion
-    (let ((case-fold-search nil)
-          (search-spaces-regexp nil))
-      (and (beginning-of-defun)
-           (looking-at (rx bol "func" (+ blank)
-                           (group (or "Test" "Benchmark" "Example")
-                                  ;; https://go.dev/ref/spec#Identifiers
-                                  (* (any alnum ?_)))
-                           (* blank) ?\())
-           ;; Go interprets the filter as unanchored regular expression,
-           ;; cf. https://pkg.go.dev/testing#hdr-Subtests_and_Sub_benchmarks.
-           ;; So we anchor and quote the function name.  Don’t use
-           ;; ‘regexp-quote’, since the Emacs and Go regular expression syntaxes
-           ;; aren’t compatible.
-           (concat "^\\Q" (match-string-no-properties 1) "\\E$")))))
+  (when (derived-mode-p 'go-mode)
+    (save-excursion
+      (let ((case-fold-search nil)
+            (search-spaces-regexp nil))
+        (and (beginning-of-defun)
+             (looking-at (rx bol "func" (+ blank)
+                             (group (or "Test" "Benchmark" "Example")
+                                    ;; https://go.dev/ref/spec#Identifiers
+                                    (* (any alnum ?_)))
+                             (* blank) ?\())
+             ;; Go interprets the filter as unanchored regular expression,
+             ;; cf. https://pkg.go.dev/testing#hdr-Subtests_and_Sub_benchmarks.
+             ;; So we anchor and quote the function name.  Don’t use
+             ;; ‘regexp-quote’, since the Emacs and Go regular expression
+             ;; syntaxes aren’t compatible.
+             (concat "^\\Q" (match-string-no-properties 1) "\\E$"))))))
 
 ;;;; Debugging functions
 
