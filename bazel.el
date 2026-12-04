@@ -1999,7 +1999,8 @@ BUILD file."
 (defun bazel--save-build-file (root apparent-repo package)
   "Save the buffer visiting the BUILD file for PACKAGE.
 ROOT is the repository root directory of the current repository, and
-APPARENT-REPO is the apparent name of the repository containing PACKAGE."
+APPARENT-REPO is the apparent name of the repository containing PACKAGE.
+If APPARENT-REPO is nil, use the repository rooted at ROOT."
   (declare (ftype (function (string (or null string) string) null)))
   (cl-check-type root string)
   (cl-check-type apparent-repo (or null string))
@@ -2482,10 +2483,11 @@ DIRECTORY can be a directory or file name."
 (defun bazel--external-repo-root (apparent-repo this-repo-root)
   "Return the repository root directory of an external repository.
 APPARENT-REPO should be either the apparent name of an external
-repository, or nil to refer to the current repository.  THIS-REPO-ROOT
-should be the name of the current repository root directory, as returned
-by ‘bazel--repo-root’.  The return value is a directory name or nil if
-the repository root directory can’t be determined for any reason."
+repository, or nil to refer to the repository rooted at THIS-REPO-ROOT.
+THIS-REPO-ROOT should be the name or file name of the current repository
+root directory, as returned by ‘bazel--repo-root’.  The return value is
+a directory name or nil if the repository root directory can’t be
+determined for any reason."
   (declare (ftype (function ((or null string) string) string)))
   (cl-check-type apparent-repo (or null string))
   (cl-check-type this-repo-root string)
