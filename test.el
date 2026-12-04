@@ -73,9 +73,9 @@ first using ‘bazel-test--tangle’."
              (debug (symbolp form body))
              (indent 2))
     (cl-check-type name symbol)
-    (cl-with-gensyms (directory workspace output-base file)
-      `(let* ((,directory (make-temp-file "bazel-mode-test-" :dir-flag))
-              (,workspace (file-name-concat ,directory "workspace"))
+    (cl-with-gensyms (dir workspace output-base file)
+      `(let* ((,dir (make-temp-file "bazel-mode-test-" :dir-flag))
+              (,workspace (file-name-concat ,dir "workspace"))
               (,output-base (file-name-concat ,workspace "bazel-output-base"))
               ;; Prevent accidentally running Bazel or Buildifier.
               (bazel-command '("/invalid/bazel"))
@@ -86,7 +86,7 @@ first using ‘bazel-test--tangle’."
                     (bazel-test--tangle ,workspace ,file))
                (let ((,name (file-name-as-directory ,workspace)))
                  ,@body)
-             (delete-directory ,directory :recursive))))))
+             (delete-directory ,dir :recursive))))))
 
   (defmacro bazel-test--with-buffers (&rest body)
     "Evaluate BODY and kill all buffers that it created."
