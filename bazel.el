@@ -1744,9 +1744,10 @@ This function is suitable for ‘compilation-finish-functions’."
         (when errors
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
-            (dolist (error (nreverse errors))
-              (when (bazel--ask-visibility error)
-                (bazel--add-visibility root error))))))))
+            (cl-flet ((act (error) (bazel--add-visibility root error)))
+              (map-y-or-n-p #'bazel--visibility-prompt #'act (nreverse errors)
+                            '("visibility error" "visibility errors"
+                              "add required visibility"))))))))
   nil)
 
 (cl-defstruct (bazel--coverage (:constructor bazel--make-coverage)
@@ -2001,12 +2002,12 @@ See Info node ‘(elisp) Display Margins’."
       (set-window-buffer window buffer)))
   nil)
 
-(defun bazel--ask-visibility (error)
-  "Prompt user whether to fix a visibility error.
+(defun bazel--visibility-prompt (error)
+  "Return a prompt for the user whether to fix a visibility error.
 ERROR is an object of type ‘bazel--visibility-error’ describing the
-missing visibility.  If ASK is non-nil, prompt the user using
-‘y-or-n-p’, and temporarily highlight the error message."
-  (declare (ftype (function (bazel--visibility-error) boolean)))
+missing visibility.  If ASK is non-nil, return a prompt for ‘y-or-n-p’,
+and temporarily highlight the error message."
+  (declare (ftype (function (bazel--visibility-error) (or string boolean))))
   (cl-check-type error bazel--visibility-error)
   (cl-case bazel-fix-visibility
     ((nil) nil)
@@ -2024,8 +2025,7 @@ missing visibility.  If ASK is non-nil, prompt the user using
              (display-buffer buffer)
              (with-current-buffer buffer
                (pulse-momentary-highlight-region begin end)))
-           (y-or-n-p (format-message "Make %s visible to %s? "
-                                     value canonical))))
+           (format-message "Make %s visible to %s? " value canonical)))
     (t t)))
 
 (defun bazel--add-visibility (root error)
