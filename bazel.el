@@ -665,7 +665,7 @@ See URL ‘https://bazel.build/rules/lib/repo/http#http_archive’
 for a description of “http_archive”.  Interactively, prompt for
 an archive URL."
   "Archive download URL: "
-  '(eval str t)                                 ; force prompt now
+  '(eval str t)                         ; force prompt now
   "http_archive(" \n
   "name = \"" _ "\"," \n
   "integrity = \"" _ "\"," \n
