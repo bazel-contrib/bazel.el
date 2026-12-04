@@ -2619,11 +2619,8 @@ repository mapping."
               (unless (eql status 0)
                 (signal 'bazel--process-failed (list status)))
               ;; If possible, invalidate the cache entry whenever the
-              ;; MODULE.bazel file changes.
-              (ignore-error file-notify-error
-                (file-notify-add-watch
-                 (expand-file-name "MODULE.bazel" dir)
-                 '(change) #'bazel--invalidate-repo-mapping))
+              ;; MODULE.bazel file or any of its segments change.
+              (bazel--watch-module-segments dir)
               (goto-char (point-min))
               (puthash dir (cl-the hash-table (bazel--json-parse-buffer))
                        bazel--repo-mappings))))
@@ -2633,6 +2630,23 @@ repository mapping."
               command (abbreviate-file-name dir)
               (error-message-string error))
        nil))))
+
+(defun bazel--watch-module-segments (dir)
+  "Watch MODULE.bazel segments in DIR.
+DIR should be the absolute directory name of a Bazel repository root.
+Invalidate the cached repository mapping for DIR whenever the
+MODULE.bazel file or any of its known segments change."
+  ;; It would be too expensive to find and watch all possible segments, so only
+  ;; search the root directory.
+  (declare (ftype (function (string) null)))
+  (cl-check-type dir string)
+  (dolist (file (cons (expand-file-name "MODULE.bazel" dir)
+                      (directory-files dir :full
+                                       (rx bos (+ nonl) ?. "MODULE.bazel" eos)
+                                       :nosort 10)))
+    (ignore-error file-notify-error
+      (file-notify-add-watch file '(change) #'bazel--invalidate-repo-mapping)))
+  nil)
 
 (defun bazel--invalidate-repo-mapping (event)
   "Invalidate a repository mapping.
