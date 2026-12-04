@@ -1054,6 +1054,7 @@ IDENTIFIER should be an XRef identifier returned by
 
 ;;;; Jumping from a source file to its consuming target
 
+;;;###autoload
 (defun bazel-show-consuming-target ()
   "Find the definition of the rule target consuming the current file.
 The current buffer must visit a file, and the file must be in a
@@ -1382,6 +1383,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
 
 ;;;; Finding BUILD files and repository boundary files
 
+;;;###autoload
 (defun bazel-find-build-file ()
   "Find the BUILD file for the current package."
   (declare (ftype (function () null))
@@ -1399,6 +1401,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
     (find-file build-file))
   nil)
 
+;;;###autoload
 (defun bazel-find-workspace-file ()
   "Find the WORKSPACE file for the current Bazel repository."
   (declare (ftype (function () null))
@@ -1414,6 +1417,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
     (find-file workspace-file))
   nil)
 
+;;;###autoload
 (defun bazel-find-module-file ()
   "Find the MODULE.bazel file for the current Bazel workspace."
   (declare (ftype (function () null))
@@ -1428,6 +1432,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
     (find-file module-file))
   nil)
 
+;;;###autoload
 (defun bazel-find-repo-file ()
   "Find the REPO.bazel file for the current Bazel workspace."
   (declare (ftype (function () null))
@@ -1444,6 +1449,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
 
 ;;;; Finding special directories
 
+;;;###autoload
 (defun bazel-find-package-dir ()
   "Find the current Bazel package directory in a Dired buffer."
   (declare (ftype (function () null))
@@ -1458,6 +1464,7 @@ This is a heuristic.  Return nil if the rule kind can’t be determined."
     (dired dir))
   nil)
 
+;;;###autoload
 (defun bazel-find-repo-root ()
   "Find the current repository’s root directory in a Dired buffer."
   (declare (ftype (function () null))
@@ -2125,6 +2132,7 @@ Return nil if no .bazelignore file exists."
 
 ;;;; Commands to build and run code using Bazel
 
+;;;###autoload
 (defun bazel-build (target)
   "Build a Bazel TARGET."
   (declare (ftype (function (string) null)))
@@ -2133,6 +2141,7 @@ Return nil if no .bazelignore file exists."
   (bazel--run-bazel-command "build" target)
   nil)
 
+;;;###autoload
 (defun bazel-compile-current-file ()
   "Compile the file that the current buffer visits with Bazel."
   (declare (ftype (function () null)))
@@ -2145,6 +2154,7 @@ Return nil if no .bazelignore file exists."
     (bazel--compile "build" "--compile_one_dependency" "--" relative-name))
   nil)
 
+;;;###autoload
 (defun bazel-run (target)
   "Build and run a Bazel TARGET."
   (declare (ftype (function (string) null)))
@@ -2153,6 +2163,7 @@ Return nil if no .bazelignore file exists."
   (bazel--run-bazel-command "run" target)
   nil)
 
+;;;###autoload
 (defun bazel-test (target)
   "Build and run a Bazel test TARGET."
   (declare (ftype (function (string) null)))
@@ -2161,6 +2172,7 @@ Return nil if no .bazelignore file exists."
   (bazel--run-bazel-command "test" target)
   nil)
 
+;;;###autoload
 (defun bazel-test-at-point ()
   "Run the test case at point."
   (declare (ftype (function () null))
@@ -2189,6 +2201,7 @@ Return nil if no .bazelignore file exists."
                     (bazel--canonical nil package target)))
   nil)
 
+;;;###autoload
 (defun bazel-coverage (target)
   "Run Bazel test TARGET with coverage instrumentation enabled."
   (declare (ftype (function (string) null)))
