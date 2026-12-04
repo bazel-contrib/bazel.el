@@ -333,6 +333,37 @@
         }
       }
     },
+    "@@rules_elisp+//elisp/extensions:elisp.bzl%elisp": {
+      "general": {
+        "bzlTransitiveDigest": "0EbFJ6+8AV6eao9YuFK6+e1iOXtKxNljDQ4LI8vkTdk=",
+        "usagesDigest": "o6AP2PCHdWEy95YtOzETF9HpG3gM2Am6s+hify9qaxo=",
+        "recordedInputs": [
+          "REPO_MAPPING:rules_elisp+,bazel_skylib bazel_skylib+"
+        ],
+        "generatedRepoSpecs": {
+          "go-mode": {
+            "repoRuleId": "@@rules_elisp+//elisp/extensions:elisp.bzl%_elisp_http_archive",
+            "attributes": {
+              "urls": [
+                "https://elpa.nongnu.org/nongnu/go-mode-1.6.0.tar"
+              ],
+              "integrity": "sha384-Gxkx7l+3qB2UMyt7TYFsMXRgYFIcx363dx/iUdZ4qwNsV006za3S86wXAHZ3ZN9P",
+              "strip_prefix": "go-mode-1.6.0",
+              "target_name": "go-mode",
+              "exclude": [
+                "go-guru.el",
+                "go-rename.el",
+                "test/**"
+              ]
+            }
+          }
+        },
+        "moduleExtensionMetadata": {
+          "useAllRepos": "DEV",
+          "reproducible": false
+        }
+      }
+    },
     "@@rules_python+//python/extensions:config.bzl%config": {
       "general": {
         "bzlTransitiveDigest": "L+2ZCpb7GIJqvWaXpzkfk/80d916sIFVmSPzrSm6of8=",

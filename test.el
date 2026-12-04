@@ -49,6 +49,8 @@
 (require 'which-func)
 (require 'xref)
 
+(require 'go-mode)
+
 (defconst bazel-test--directory
   ;; https://bazel.build/reference/test-encyclopedia#initial-conditions
   (substitute-in-file-name "$TEST_SRCDIR/$TEST_WORKSPACE/")
@@ -961,23 +963,13 @@ gets killed early."
   (bazel-test--with-workspace dir "test-at-point-go.org"
     (with-temp-buffer
       (insert-file-contents (expand-file-name "go_test.go" dir) :visit)
-      (normal-mode)
+      (go-mode)
       (cl-letf* ((case-fold-search nil)
                  (search-spaces-regexp nil)
                  (commands ())
                  ((symbol-function #'compile)
                   (lambda (command &optional _comint)
                     (push command commands))))
-        (unless (derived-mode-p 'go-mode)
-          ;; ‘go-mode’ might not be installed or available.  Simulate it as
-          ;; best as possible.
-          (setq-local beginning-of-defun-function
-                      (lambda (&optional arg)
-                        (let ((case-fold-search nil)
-                              (search-spaces-regexp nil))
-                          (re-search-backward (rx bol "func" blank)
-                                              nil t arg))))
-          (run-hooks 'go-mode-hook))
         (should-error (ert-simulate-command '(bazel-test-at-point))
                       :type 'user-error)
         (search-forward "t.Error(")
