@@ -652,6 +652,13 @@ Return a hashtable mapping package names to their most recent versions."
       (progress-reporter-done reporter)
       table)))
 
+(defun bazel--clear-central-registry-cache ()
+  "Clear the cache for the Bazel central registry."
+  (declare (ftype (function () nil)))
+  (setf (multisession-value bazel--central-registry) nil)
+  (multisession-delete bazel--central-registry)
+  nil)
+
 (define-skeleton bazel-insert-http-archive
   "Insert an “http_archive” statement at point.
 See URL ‘https://bazel.build/rules/lib/repo/http#http_archive’
@@ -2383,12 +2390,9 @@ You can run this command if the ‘bazel’ library misbehaves due to stale
 caches."
   (declare (ftype (function () null)))
   (interactive)
-  (defvar bazel--repo-relative-name)  ; defined below
-  (clrhash bazel--repo-relative-name)
-  (setf (multisession-value bazel--central-registry) nil)
-  (multisession-delete bazel--central-registry)
-  (defvar bazel--repo-mappings)  ; defined below
-  (clrhash bazel--repo-mappings)
+  (bazel--clear-repo-relative-name-cache)
+  (bazel--clear-central-registry-cache)
+  (bazel--clear-repo-mapping-cache)
   nil)
 
 ;;;; Utility functions to work with Bazel repositories
@@ -2431,6 +2435,12 @@ instead, look up FILE in a cache, so the results might be stale."
                (when-let* ((root (bazel--repo-root file)))
                  (file-relative-name file root))
                cache))))
+
+(defun bazel--clear-repo-relative-name-cache ()
+  "Clear the cache for repository-relative filenames."
+  (declare (ftype (function () null)))
+  (clrhash bazel--repo-relative-name)
+  nil)
 
 (defun bazel--package-dir (file-name repo-root)
   "Return the Bazel package directory for FILE-NAME under REPOSITORY-ROOT.
@@ -2644,6 +2654,12 @@ See Info node ‘(elisp) File Notifications’."
     ;; Canonicalize the directory to an absolute directory name.
     (remhash (file-name-as-directory (expand-file-name root))
              bazel--repo-mappings))
+  nil)
+
+(defun bazel--clear-repo-mapping-cache ()
+  "Clear the repository mapping cache."
+  (declare (ftype (function () nil)))
+  (clrhash bazel--repo-mappings)
   nil)
 
 ;;;; Utility functions for target completion
