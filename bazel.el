@@ -2388,6 +2388,7 @@ caches."
   (bazel--clear-repo-relative-name-cache)
   (bazel--clear-central-registry-cache)
   (bazel--clear-repo-mapping-cache)
+  (bazel--unwatch-module-segments)
   nil)
 
 ;;;; Utility functions to work with Bazel repositories
@@ -2636,6 +2637,11 @@ repository mapping."
               (error-message-string error))
        nil))))
 
+(defvar bazel--module-segment-watches nil
+  "List of file notification descriptors for MODULE.bazel segments.
+Each element is a file notification descriptor returned by
+‘file-notify-add-watch’.")
+
 (defun bazel--watch-module-segments (dir)
   "Watch MODULE.bazel segments in DIR.
 DIR should be the absolute directory name of a Bazel repository root.
@@ -2651,7 +2657,16 @@ MODULE.bazel file or any of its known segments change."
                                          (rx bos (+ nonl) ?. "MODULE.bazel" eos)
                                          :nosort 10))))
     (ignore-error file-notify-error
-      (file-notify-add-watch file '(change) #'bazel--invalidate-repo-mapping)))
+      (push (file-notify-add-watch file '(change)
+                                   #'bazel--invalidate-repo-mapping)
+            bazel--module-segment-watches)))
+  nil)
+
+(defun bazel--unwatch-module-segments ()
+  "Remove watches for all MODULE.bazel segments."
+  (declare (ftype (function () null)))
+  (mapc #'file-notify-rm-watch bazel--module-segment-watches)
+  (setq bazel--module-segment-watches nil)
   nil)
 
 (defun bazel--invalidate-repo-mapping (event)
