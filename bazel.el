@@ -1694,8 +1694,8 @@ This function is suitable for ‘compilation-finish-functions’."
                   nil t)
             (push (list (match-string-no-properties 3)
                         (match-string-no-properties 2)
-                        (match-beginning 1)
-                        (match-end 1))
+                        (copy-marker (match-beginning 1) t)
+                        (copy-marker (match-end 1) nil))
                   infos)))
         (when infos
           ;; Only continue if we’re in a Bazel repository.
@@ -1958,19 +1958,18 @@ See Info node ‘(elisp) Display Margins’."
 
 (defun bazel--add-visibility (root source destination begin end ask)
   "Make SOURCE visible to DESTINATION.
-SOURCE and DESTINATION should be absolute Bazel labels.  ROOT
-identifies the root directory of the current repository.  The
-current buffer should contain Bazel compilation outputs.  If ASK
-is non-nil, prompt the user first using ‘y-or-n-p’, and
-temporarily highlight the region between BEGIN and END in the
-current buffer.  Use Buildozer (the ‘bazel-buildozer-command’) to
-change the visibility of the affected BUILD file."
-  (declare (ftype (function (string string string integer integer t) null)))
+SOURCE and DESTINATION should be absolute Bazel labels.  ROOT identifies
+the root directory of the current repository.  If ASK is non-nil, prompt
+the user first using ‘y-or-n-p’, and temporarily highlight the region
+between BEGIN and END, which must be markers.  Use Buildozer (the
+‘bazel-buildozer-command’) to change the visibility of the affected
+BUILD file."
+  (declare (ftype (function (string string string marker marker t) null)))
   (cl-check-type root string)
   (cl-check-type source string)
   (cl-check-type destination string)
-  (cl-check-type begin natnum)
-  (cl-check-type end natnum)
+  (cl-check-type begin marker)
+  (cl-check-type end marker)
   (pcase (bazel--parse-label source)
     (`(,src-repo ,(and (pred stringp) src-package) ,_)
      (pcase (bazel--parse-label destination)
@@ -1978,7 +1977,8 @@ change the visibility of the affected BUILD file."
           ,(and (pred stringp) dest-package) ,_)
         (let ((value (bazel--canonical src-repo src-package "__pkg__")))
           (when (or (not ask)
-                    (progn
+                    (with-current-buffer (marker-buffer begin)
+                      (display-buffer (current-buffer))
                       (pulse-momentary-highlight-region begin end)
                       (y-or-n-p (format-message "Make %s visible to %s? "
                                                 value destination))))
