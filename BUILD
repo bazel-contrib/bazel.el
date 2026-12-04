@@ -58,7 +58,10 @@ elisp_test(
         "test.el",
     ],
     data = glob(["testdata/*"]) + ["test.erts"],
-    deps = [":bazel"],
+    deps = [
+        ":bazel",
+        "@go-mode",
+    ],
 )
 
 elisp_manual(

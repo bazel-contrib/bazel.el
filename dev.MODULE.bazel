@@ -14,3 +14,19 @@
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)
 bazel_dep(name = "rules_pkg", version = "1.3.0", dev_dependency = True)
+
+# Install go-mode only for testing.
+elisp = use_extension("@rules_elisp//elisp/extensions:elisp.bzl", "elisp", dev_dependency = True)
+elisp.http_archive(
+    name = "go-mode",
+    exclude = [
+        "go-guru.el",
+        "go-rename.el",
+        "test/**",
+    ],
+    integrity = "sha384-Gxkx7l+3qB2UMyt7TYFsMXRgYFIcx363dx/iUdZ4qwNsV006za3S86wXAHZ3ZN9P",
+    strip_prefix = "go-mode-1.6.0",
+    target_name = "go-mode",
+    urls = ["https://elpa.nongnu.org/nongnu/go-mode-1.6.0.tar"],
+)
+use_repo(elisp, "go-mode")
