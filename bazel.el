@@ -1724,12 +1724,24 @@ This function is suitable for ‘compilation-finish-functions’."
                                       ?- "!%@^_` #$&()*+,;<=>?[]{|}~/.:")))
                        "'" eol))
                   nil t)
-            (push (bazel--make-visibility-error
-                   :source (match-string-no-properties 3)
-                   :destination (match-string-no-properties 2)
-                   :begin (copy-marker (match-beginning 1) t)
-                   :end (copy-marker (match-end 1) nil))
-                  infos)))
+            (let ((source (match-string-no-properties 3))
+                  (destination (match-string-no-properties 2))
+                  (begin (match-beginning 1))
+                  (end (match-end 1)))
+              (pcase (bazel--parse-label source)
+                ((and (cl-struct bazel--label (package (pred stringp)))
+                      source)
+                 (pcase (bazel--parse-label destination)
+                   ((and (cl-struct bazel--label
+                                    (repository (or 'nil ""))
+                                    (package (pred stringp)))
+                         destination)
+                    (push (bazel--make-visibility-error
+                           :source source
+                           :destination destination
+                           :begin (copy-marker begin t)
+                           :end (copy-marker end nil))
+                          infos))))))))
         (when infos
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
@@ -2000,37 +2012,34 @@ BUILD file."
   (declare (ftype (function (string bazel--visibility-error t) null)))
   (cl-check-type root string)
   (cl-check-type error bazel--visibility-error)
-  (let ((source (bazel--visibility-error-source error))
-        (destination (bazel--visibility-error-destination error)))
-    (pcase (bazel--parse-label source)
-      ((cl-struct bazel--label
-                  (repository src-repo)
-                  (package (and (pred stringp) src-package)))
-       (pcase (bazel--parse-label destination)
-         ((cl-struct bazel--label
-                     (repository (and (or 'nil "") dest-repo))
-                     (package (and (pred stringp) dest-package)))
-          (let ((value (bazel--canonical
-                        (bazel--make-label src-repo src-package "__pkg__"))))
-            (when (or (not ask)
-                      (let ((begin (bazel--visibility-error-begin error))
-                            (end (bazel--visibility-error-end error)))
-                        (with-current-buffer (marker-buffer begin)
-                          (display-buffer (current-buffer))
-                          (pulse-momentary-highlight-region begin end)
-                          (y-or-n-p (format-message "Make %s visible to %s? "
-                                                    value destination)))))
-              ;; We need to save the BUILD file first so that Buildozer doesn’t
-              ;; stomp over unsaved changes.
-              (bazel--save-build-file root dest-repo dest-package)
-              (let ((output (get-buffer-create "*Buildozer*"))
-                    (command `(,@bazel-buildozer-command
-                               "--" ,(concat "add visibility " value)
-                               ,destination)))
-                (if (eq 0 (apply #'process-file
-                                 (car command) nil output nil (cdr command)))
-                    (message "Made %s visible to %s" value destination)
-                  (temp-buffer-window-show output))))))))))
+  (let* ((source (bazel--visibility-error-source error))
+         (src-repo (bazel--label-repository source))
+         (src-package (bazel--label-package source))
+         (destination (bazel--visibility-error-destination error))
+         (dest-repo (bazel--label-repository destination))
+         (dest-package (bazel--label-package destination))
+         (value (bazel--canonical
+                 (bazel--make-label src-repo src-package "__pkg__")))
+         (canonical (bazel--canonical destination)))
+    (when (or (not ask)
+              (let ((begin (bazel--visibility-error-begin error))
+                    (end (bazel--visibility-error-end error)))
+                (with-current-buffer (marker-buffer begin)
+                  (display-buffer (current-buffer))
+                  (pulse-momentary-highlight-region begin end)
+                  (y-or-n-p (format-message "Make %s visible to %s? "
+                                            value canonical)))))
+      ;; We need to save the BUILD file first so that Buildozer doesn’t
+      ;; stomp over unsaved changes.
+      (bazel--save-build-file root dest-repo dest-package)
+      (let ((output (get-buffer-create "*Buildozer*"))
+            (command `(,@bazel-buildozer-command
+                       "--" ,(concat "add visibility " value)
+                       ,canonical)))
+        (if (eq 0 (apply #'process-file
+                         (car command) nil output nil (cdr command)))
+            (message "Made %s visible to %s" value canonical)
+          (temp-buffer-window-show output)))))
   nil)
 
 (defun bazel--save-build-file (root apparent-repo package)
