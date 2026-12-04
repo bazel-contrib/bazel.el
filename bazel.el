@@ -2714,8 +2714,7 @@ the returned completion table can access the filesystem."
                                               string)
             string predicate)))))))
 
-(defun bazel--target-completion-table-1
-    (root package pattern only-tests string)
+(defun bazel--target-completion-table-1 (root package pattern only-tests string)
   "Return a completion table completing STRING to a Bazel target or pattern.
 ROOT is the repository root directory.  PACKAGE is the current package
 name, or nil if we’re completing from a directory that’s not a Bazel
