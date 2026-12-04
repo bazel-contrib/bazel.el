@@ -2876,7 +2876,7 @@ nil, which is interpreted as an always-true predicate."
 
 (defun bazel--target-repo-completion-table (root)
   "Return a target completion table for external repository names.
-ROOT is the main repository root directory.  This is a helper function
+ROOT is the current repository root directory.  This is a helper function
 for ‘bazel--target-completion-table’."
   (declare (ftype (function (string) t)))
   (cl-check-type root string)
@@ -2905,8 +2905,8 @@ for ‘bazel--target-completion-table’."
 
 (defun bazel--target-package-completion-table (root repo package pattern)
   "Return a completion table for package patterns.
-ROOT is the main repository root, REPO is apparent name of the external
-repository or the nil for the current repository, and PACKAGE is
+ROOT is the current repository root, REPO is apparent name of the external
+repository or nil for the current repository, and PACKAGE is
 the current package.  If PATTERN is non-nil, complete target patterns
 and include wildcards.  This is a helper function for
 ‘bazel--target-completion-table’."
@@ -2979,7 +2979,7 @@ This is a helper function for
 (defun bazel--target-completion-table-2
     (root repo package pattern only-tests colon)
   "Return a completion table for Bazel targets or target patterns.
-ROOT is the main repository root, REPO is the apparent name of the
+ROOT is the current repository root, REPO is the apparent name of the
 external repository or nil for the current repository, and
 PACKAGE is the package name within the repository.  If PATTERN is
 non-nil, complete target patterns, include target wildcards like “:all”,
