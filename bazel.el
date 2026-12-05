@@ -2736,8 +2736,6 @@ test targets.  This is a helper function for
   (cl-check-type root string)
   (cl-check-type package (or string null))
   (cl-check-type string string)
-  ;; The cases below shouldn’t rebind the PACKAGE or ROOT parameters due to
-  ;; https://bugs.gnu.org/53071.
   (pcase string
     ;; The following patterns should cover all potential target patterns from
     ;; https://bazel.build/run/build#specifying-build-targets as well as their
@@ -2788,23 +2786,24 @@ test targets.  This is a helper function for
        (bazel--completion-table-with-prefix prefix '("..."))))
     ((rx bos
          (? ?@ (let repo (+ (not (any ?: ?/))))) "//"
-         (let pkg (+ (not (any ?:)))) ?/
+         (let package (+ (not (any ?:)))) ?/
          eos)
      ;; A full package name followed by a slash must be followed by a package
      ;; name or wildcard.
      (bazel--completion-table-with-prefix string
-       (bazel--target-package-completion-table root (or repo "") pkg pattern)))
+       (bazel--target-package-completion-table root (or repo "") package
+                                               pattern)))
     ((rx bos
          (let prefix
            (? ?@ (let repo (* (not (any ?: ?/))))) "//"
-           (let pkg (* (not (any ?:))))
+           (let package (* (not (any ?:))))
            ?:)
          (* (not (any ?:)))
          eos)
      ;; Absolute target label prefix, including the colon.  Must complete to a
      ;; target label.
      (bazel--completion-table-with-prefix prefix
-       (bazel--target-completion-table-2 root (or repo "") pkg pattern
+       (bazel--target-completion-table-2 root (or repo "") package pattern
                                          only-tests nil)))
     ((rx bos
          (let prefix (? ?@ (let repo (* (not (any ?: ?/))))) "//")
@@ -2838,11 +2837,11 @@ test targets.  This is a helper function for
      ;; Target pattern in a subpackage of the current package.  Must be
      ;; followed by a target name or wildcard.
      (when (and package pattern)
-       (let ((pkg (if (string-empty-p package)
-                      subpackage
-                    (concat package "/" subpackage))))
+       (let ((package (if (string-empty-p package)
+                          subpackage
+                        (concat package "/" subpackage))))
          (bazel--completion-table-with-prefix prefix
-           (bazel--target-completion-table-2 root "" pkg pattern
+           (bazel--target-completion-table-2 root "" package pattern
                                              only-tests nil)))))
     ((rx bos (not (any "@:/")) (* (not (any ?:))) eos)
      ;; Something else, could be either a target or a subpackage of the current
