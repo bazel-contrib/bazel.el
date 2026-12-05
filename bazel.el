@@ -1746,7 +1746,8 @@ This function is suitable for ‘compilation-finish-functions’."
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
             (dolist (info (nreverse infos))
-              (bazel--add-visibility root info ask)))))))
+              (when (bazel--ask-visibility info ask)
+                (bazel--add-visibility root info))))))))
   nil)
 
 (cl-defstruct (bazel--coverage (:constructor bazel--make-coverage)
@@ -2001,15 +2002,36 @@ See Info node ‘(elisp) Display Margins’."
       (set-window-buffer window buffer)))
   nil)
 
-(defun bazel--add-visibility (root error ask)
+(defun bazel--ask-visibility (error ask)
+  "Prompt user whether to fix a visibility error.
+ERROR is an object of type ‘bazel--visibility-error’ describing the
+missing visibility.  If ASK is non-nil, prompt the user using
+‘y-or-n-p’, and temporarily highlight the error message."
+  (declare (ftype (function (bazel--visibility-error t) boolean)))
+  (cl-check-type error bazel--visibility-error)
+  (or (not ask)
+      (let* ((source (bazel--visibility-error-source error))
+             (src-repo (bazel--label-repository source))
+             (src-package (bazel--label-package source))
+             (destination (bazel--visibility-error-destination error))
+             (value (bazel--canonical
+                     (bazel--make-label src-repo src-package "__pkg__")))
+             (canonical (bazel--canonical destination))
+             (begin (bazel--visibility-error-begin error))
+             (end (bazel--visibility-error-end error)))
+        (with-current-buffer (marker-buffer begin)
+          (display-buffer (current-buffer))
+          (pulse-momentary-highlight-region begin end)
+          (y-or-n-p (format-message "Make %s visible to %s? "
+                                    value canonical))))))
+
+(defun bazel--add-visibility (root error)
   "Fix a Bazel visibility error.
 ROOT identifies the root directory of the current repository.  ERROR is
 an object of type ‘bazel--visibility-error’ describing the missing
-visibility.  If ASK is non-nil, prompt the user first using ‘y-or-n-p’,
-and temporarily highlight the error message.  Use Buildozer (the
-‘bazel-buildozer-command’) to change the visibility of the affected
-BUILD file."
-  (declare (ftype (function (string bazel--visibility-error t) null)))
+visibility.  Use Buildozer (the ‘bazel-buildozer-command’) to change the
+visibility of the affected BUILD file."
+  (declare (ftype (function (string bazel--visibility-error) null)))
   (cl-check-type root string)
   (cl-check-type error bazel--visibility-error)
   (let* ((source (bazel--visibility-error-source error))
@@ -2021,25 +2043,17 @@ BUILD file."
          (value (bazel--canonical
                  (bazel--make-label src-repo src-package "__pkg__")))
          (canonical (bazel--canonical destination)))
-    (when (or (not ask)
-              (let ((begin (bazel--visibility-error-begin error))
-                    (end (bazel--visibility-error-end error)))
-                (with-current-buffer (marker-buffer begin)
-                  (display-buffer (current-buffer))
-                  (pulse-momentary-highlight-region begin end)
-                  (y-or-n-p (format-message "Make %s visible to %s? "
-                                            value canonical)))))
-      ;; We need to save the BUILD file first so that Buildozer doesn’t
-      ;; stomp over unsaved changes.
-      (bazel--save-build-file root dest-repo dest-package)
-      (let ((output (get-buffer-create "*Buildozer*"))
-            (command `(,@bazel-buildozer-command
-                       "--" ,(concat "add visibility " value)
-                       ,canonical)))
-        (if (eq 0 (apply #'process-file
-                         (car command) nil output nil (cdr command)))
-            (message "Made %s visible to %s" value canonical)
-          (temp-buffer-window-show output)))))
+    ;; We need to save the BUILD file first so that Buildozer doesn’t
+    ;; stomp over unsaved changes.
+    (bazel--save-build-file root dest-repo dest-package)
+    (let ((output (get-buffer-create "*Buildozer*"))
+          (command `(,@bazel-buildozer-command
+                     "--" ,(concat "add visibility " value)
+                     ,canonical)))
+      (if (eq 0 (apply #'process-file
+                       (car command) nil output nil (cdr command)))
+          (message "Made %s visible to %s" value canonical)
+        (temp-buffer-window-show output))))
   nil)
 
 (defun bazel--save-build-file (root apparent-repo package)
