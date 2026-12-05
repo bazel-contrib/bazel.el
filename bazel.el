@@ -2000,7 +2000,7 @@ BUILD file."
   "Save the buffer visiting the BUILD file for PACKAGE.
 ROOT is the repository root directory of the current repository, and
 APPARENT-REPO is the apparent name of the repository containing PACKAGE."
-  (declare (ftype (function (string string string) null)))
+  (declare (ftype (function (string (or null string) string) null)))
   (cl-check-type root string)
   (cl-check-type apparent-repo (or null string))
   (cl-check-type package string)
