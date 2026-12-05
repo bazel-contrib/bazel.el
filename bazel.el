@@ -1153,7 +1153,7 @@ Return nil if no consuming rule target was found."
         ;; results.
         (cl-block nil
           (while (let ((case-fold-search case-fold-file))
-                   (re-search-forward (rx (group (any ?\" ?\'))
+                   (re-search-forward (rx (group (any "\"'"))
                                           (? ?:) (literal source-file)
                                           (backref 1))
                                       nil t))
@@ -1301,7 +1301,7 @@ return nil."
         (cl-block nil
           (while (re-search-forward
                   (rx symbol-start "name" (* blank) ?= (* blank)
-                      (group (any ?\" ?')) (group (literal name)) (backref 1))
+                      (group (any "\"'")) (group (literal name)) (backref 1))
                   nil t)
             (let ((position (match-beginning 2)))
               (unless (python-syntax-comment-or-string-p)
@@ -1350,8 +1350,8 @@ that specifies the rule kind if the target, if it can be determined."
         (goto-char (point-min))
         (while (re-search-forward
                 (rx symbol-start "name" (* blank) ?= (* blank)
-                    (group (any ?\" ?'))
-                    (group (literal prefix) (* (not (any ?\" ?' ?\n))))
+                    (group (any "\"'"))
+                    (group (literal prefix) (* (not (any "\"'\n"))))
                     (backref 1))
                 nil t)
           (let ((name (match-string-no-properties 2)))
@@ -2035,7 +2035,7 @@ This function is useful as ‘imenu-create-index-function’ for
                 ;; allow quotation marks in target names), but should be good
                 ;; enough here.
                 (rx symbol-start "name" (* blank) ?= (* blank)
-                    (group (any ?\" ?'))
+                    (group (any "\"'"))
                     (group (+ (any "a-z" "A-Z" "0-9"
                                    ?- "!%@^_` #$&()*+,;<=>?[]{|}~/.")))
                     (backref 1))
@@ -2064,7 +2064,7 @@ Return nil if not inside a Bazel rule target definition."
                 ;; allow quotation marks in target names), but should be good
                 ;; enough here.
                 (rx symbol-start "name" (* blank) ?= (* blank)
-                    (group (any ?\" ?'))
+                    (group (any "\"'"))
                     (group (+ (any "a-z" "A-Z" "0-9"
                                    ?- "!%@^_` #$&()*+,;<=>?[]{|}~/.")))
                     (backref 1))
@@ -2542,7 +2542,7 @@ root directory as returned by ‘bazel--repo-root’."
           ;; that module names may only contain letters, numbers, underscores,
           ;; hyphens, and dots.  We also include the plus sign since it’s part
           ;; of canonical repository names.
-          (rx bos (any ?+ "A-Z" "a-z") (* (any ?+ ?- ?. ?_ "A-Z" "a-z" "0-9"))
+          (rx bos (any ?+ "A-Z" "a-z") (* (any "+=._" "A-Z" "a-z" "0-9"))
               eos)))))))
 
 (defun bazel--map-repo (repo-root apparent-name)
@@ -2754,38 +2754,38 @@ test targets.  This is a helper function for
       (when (and package pattern)
         (bazel--target-package-completion-table root nil package pattern))
       '("//" "@")))
-    ((rx bos (let prefix ?@) (* (not (any ?: ?/))) eos)
+    ((rx bos (let prefix ?@) (* (not (any ":/"))) eos)
      ;; Completion for external repository names.  Don’t include the main
      ;; (empty) repository here.
      (bazel--completion-table-with-prefix prefix
        (bazel--target-repo-completion-table root)))
-    ((rx bos (let prefix (* (not (any ?:))) "/...:"))
+    ((rx bos (let prefix (* (not ?:)) "/...:"))
      ;; Combination of package wildcard and target wildcard.
      (when pattern
        (bazel--completion-table-with-prefix prefix
          '("all" "all-targets" "*"))))
-    ((rx bos (let prefix (? ?@ (+ (not (any ?: ?/))))) ?/ eos)
+    ((rx bos (let prefix (? ?@ (+ (not (any ":/"))))) ?/ eos)
      ;; A single slash, optionally preceded by a repository reference, can only
      ;; be completed to “//”.
      (bazel--completion-table-with-prefix prefix '("//")))
-    ((rx bos (? ?@ (let repo (+ (not (any ?: ?/))))) "//" eos)
+    ((rx bos (? ?@ (let repo (+ (not (any ":/"))))) "//" eos)
      ;; In the repository root, offer “:” to start completing rule targets, as
      ;; well as subpackages.
      (bazel--completion-table-with-prefix string
        (completion-table-merge
         '(":")
         (bazel--target-package-completion-table root repo "" pattern))))
-    ((rx bos (let prefix (* (not (any ?:))) ?/) "..." eos)
+    ((rx bos (let prefix (* (not ?:)) ?/) "..." eos)
      ;; A package wildcard may optionally be followed by a target wildcard.
      (when pattern
        (bazel--completion-table-with-prefix prefix '("..." "...:"))))
-    ((rx bos (let prefix (* (not (any ?:))) ?/) (** 1 2 ?.) eos)
+    ((rx bos (let prefix (* (not ?:)) ?/) (** 1 2 ?.) eos)
      ;; “/.” in a package name can only be completed to a package wildcard.
      (when pattern
        (bazel--completion-table-with-prefix prefix '("..."))))
     ((rx bos
-         (? ?@ (let repo (+ (not (any ?: ?/))))) "//"
-         (let package (+ (not (any ?:)))) ?/
+         (? ?@ (let repo (+ (not (any ":/"))))) "//"
+         (let package (+ (not ?:))) ?/
          eos)
      ;; A full package name followed by a slash must be followed by a package
      ;; name or wildcard.
@@ -2793,10 +2793,10 @@ test targets.  This is a helper function for
        (bazel--target-package-completion-table root repo package pattern)))
     ((rx bos
          (let prefix
-           (? ?@ (let repo (+ (not (any ?: ?/))))) "//"
-           (let package (* (not (any ?:))))
+           (? ?@ (let repo (+ (not (any ":/"))))) "//"
+           (let package (* (not ?:)))
            ?:)
-         (* (not (any ?:)))
+         (* (not ?:))
          eos)
      ;; Absolute target label prefix, including the colon.  Must complete to a
      ;; target label.
@@ -2804,21 +2804,21 @@ test targets.  This is a helper function for
        (bazel--target-completion-table-2 root repo package pattern
                                          only-tests nil)))
     ((rx bos
-         (let prefix (? ?@ (let repo (+ (not (any ?: ?/))))) "//")
-         (+ (not (any ?:)))
+         (let prefix (? ?@ (let repo (+ (not (any ":/"))))) "//")
+         (+ (not ?:))
          eos)
      ;; Absolute package prefix, without colon.  Must complete to a package
      ;; name.
      (bazel--completion-table-with-prefix prefix
        (bazel--target-package-completion-table root repo "" pattern)))
-    ((rx bos (let prefix ?:) (* (not (any ?:))) eos)
+    ((rx bos (let prefix ?:) (* (not ?:)) eos)
      ;; Target pattern relative to the current package.  Bazel accepts this only
      ;; if the current directory is a package.
      (when package
        (bazel--completion-table-with-prefix prefix
          (bazel--target-completion-table-2 root nil package pattern
                                            only-tests nil))))
-    ((rx bos (not (any "@:/")) (* (not (any ?:))) ?/ eos)
+    ((rx bos (not (any "@:/")) (* (not ?:)) ?/ eos)
      ;; Subpackage or subdirectory of the current package followed by a slash.
      ;; Normally followed by another package name or wildcard, but can also be a
      ;; target name containing a slash.  The interpretation of this clause
@@ -2829,8 +2829,8 @@ test targets.  This is a helper function for
          (bazel--target-completion-table-2 root nil package pattern
                                            only-tests nil))))
     ((rx bos
-         (let prefix (let subpackage (not (any "@:/")) (* (not (any ?:)))) ?:)
-         (* (not (any ?:)))
+         (let prefix (let subpackage (not (any "@:/")) (* (not ?:))) ?:)
+         (* (not ?:))
          eos)
      ;; Target pattern in a subpackage of the current package.  Must be
      ;; followed by a target name or wildcard.
@@ -2839,7 +2839,7 @@ test targets.  This is a helper function for
          (bazel--target-completion-table-2 root nil
                                            (file-name-concat package subpackage)
                                            pattern only-tests nil))))
-    ((rx bos (not (any "@:/")) (* (not (any ?:))) eos)
+    ((rx bos (not (any "@:/")) (* (not ?:)) eos)
      ;; Something else, could be either a target or a subpackage of the current
      ;; package.  Prefer targets.
      (when package
@@ -2901,7 +2901,7 @@ for ‘bazel--target-completion-table’."
           (and (not (string-empty-p string))
                (test-completion string mapping predicate)))
         (`(boundaries . ,suffix)
-         `(boundaries 0 . ,(string-match-p (rx (any ?/ ?:)) suffix)))))))
+         `(boundaries 0 . ,(string-match-p (rx (any "/:")) suffix)))))))
 
 (defun bazel--target-package-completion-table (root repo package pattern)
   "Return a completion table for package patterns.
@@ -2918,7 +2918,7 @@ and include wildcards.  This is a helper function for
   (when-let* ((root (bazel--external-repo-root repo root))
               (dir (file-name-as-directory (expand-file-name package root))))
     (lambda (string predicate action)
-      (let* ((slash (string-match-p (rx ?/ (* (not (any ?/))) eos) string))
+      (let* ((slash (string-match-p (rx ?/ (* (not ?/)) eos) string))
              (parent (substring-no-properties string 0 (or slash 0)))
              (prefix (if slash (concat parent "/") ""))
              (parent-dir (file-name-as-directory (expand-file-name parent dir)))
@@ -2974,7 +2974,7 @@ This is a helper function for
                   (expand-file-name string directory))
                  (funcall predicate directory)))
           (`(boundaries . ,suffix)
-           `(boundaries 0 . ,(string-match-p (rx (any ?/ ?:)) suffix))))))))
+           `(boundaries 0 . ,(string-match-p (rx (any "/:")) suffix))))))))
 
 (defun bazel--target-completion-table-2
     (root repo package pattern only-tests colon)
@@ -3090,32 +3090,32 @@ the lexical syntax of labels."
       ((rx bos
            (or
             ;; @repo//package:target
-            (seq "@" (let repo (+ (not (any ?: ?/))))
-                 "//" (let package (* (not (any ?:))))
-                 ?: (let target (+ (not (any ?:)))))
+            (seq "@" (let repo (+ (not (any ":/"))))
+                 "//" (let package (* (not ?:)))
+                 ?: (let target (+ (not ?:))))
             ;; @repo//package
-            (seq "@" (let repo (+ (not (any ?: ?/))))
-                 "//" (let package (+ (not (any ?:)))))
+            (seq "@" (let repo (+ (not (any ":/"))))
+                 "//" (let package (+ (not ?:))))
             ;; @repo
             ;; This syntax isn’t documented in
             ;; https://bazel.build/concepts/labels, but follows from
             ;; https://github.com/bazel-contrib/buildtools/blob/v6.3.3/build/rewrite.go#L260-L261.
-            (seq ?@ (let repo (+ (not (any ?: ?/)))))
+            (seq ?@ (let repo (+ (not (any ":/")))))
             ;; //package:target
-            (seq "//" (let package (* (not (any ?:))))
-                 ?: (let target (+ (not (any ?:)))))
+            (seq "//" (let package (* (not ?:)))
+                 ?: (let target (+ (not ?:))))
             ;; //package
-            (seq "//" (let package (+ (not (any ?:)))))
+            (seq "//" (let package (+ (not ?:))))
             ;; :target
-            (seq ?: (let target (+ (not (any ?:)))))
+            (seq ?: (let target (+ (not ?:))))
             ;; target
-            (seq (let target (not (any ?: ?/ ?@)) (* (not (any ?:))))))
+            (seq (let target (not (any ":/@")) (* (not ?:)))))
            eos)
        (unless target (setq target (bazel--default-target repo package)))
        (and (or (null repo)
                 ;; https://bazel.build/rules/lib/globals/workspace#parameters_3
                 (string-match-p
-                 (rx bos (any "A-Z" "a-z") (* (any ?- ?. ?_ "A-Z" "a-z")) eos)
+                 (rx bos (any "A-Z" "a-z") (* (any "-._" "A-Z" "a-z")) eos)
                  repo))
             (or (null package) (string-empty-p package)
                 ;; https://bazel.build/concepts/labels#package-names
@@ -3146,7 +3146,7 @@ REPOSITORY can be nil to refer to the current repository."
     (let ((case-fold-search nil)
           (search-spaces-regexp nil))
       (pcase-exhaustive package
-        ((rx (or bos ?/) (let target (* (not (any ?/)))) eos)
+        ((rx (or bos ?/) (let target (* (not ?/))) eos)
          target)))))
 
 (defun bazel--canonical (repository package target)
@@ -3195,12 +3195,12 @@ the match text.  The second match group matches the name."
         (search-spaces-regexp nil))
     (and (re-search-forward
           (rx symbol-start "name" (* blank) ?= (* blank)
-              (group (any ?\" ?'))
+              (group (any "\"'"))
               (group (+ (any "a-z" "A-Z" "0-9" ?-
                              "!%@^_` #$&()*+,;<=>?[]{|}~/.")))
               ;; Don’t look for dynamic target names such as "foo" + SUFFIX;
               ;; only fontifying the "foo" part would be confusing.
-              (backref 1) (* blank) (any ?, ?\)))
+              (backref 1) (* blank) (any ",)"))
           bound t)
          (let ((syntax (syntax-ppss (match-beginning 0))))
            (and (> (ppss-depth syntax) 0)
