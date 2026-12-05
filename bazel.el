@@ -1727,20 +1727,20 @@ This function is suitable for ‘compilation-finish-functions’."
                   (destination (match-string-no-properties 2))
                   (begin (match-beginning 1))
                   (end (match-end 1)))
-              (pcase (bazel--parse-label source)
-                ((and (cl-struct bazel--label (package (pred stringp)))
-                      source)
-                 (pcase (bazel--parse-label destination)
-                   ((and (cl-struct bazel--label
-                                    (repository (or 'nil ""))
-                                    (package (pred stringp)))
-                         destination)
-                    (push (bazel--make-visibility-error
-                           :source source
-                           :destination destination
-                           :begin (copy-marker begin t)
-                           :end (copy-marker end nil))
-                          errors))))))))
+              (when-let* ((source (bazel--parse-label source))
+                          (destination (bazel--parse-label destination)))
+                ;; Bail out if labels are unexpectedly relative (i.e. have no
+                ;; package), or if the affected target belongs to an external
+                ;; repository.
+                (and (stringp (bazel--label-package source))
+                     (stringp (bazel--label-package destination))
+                     (member (bazel--label-repository destination) '(nil ""))
+                     (push (bazel--make-visibility-error
+                            :source source
+                            :destination destination
+                            :begin (copy-marker begin t)
+                            :end (copy-marker end nil))
+                           errors))))))
         (when errors
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
