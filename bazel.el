@@ -1022,30 +1022,16 @@ or nil for the current repository.")
   "Return the Bazel label at point as an XRef identifier."
   ;; This only detects string literals representing labels.
   (when-let* ((identifier (bazel--string-at-point))
-              (parsed-label (bazel--parse-label identifier)))
-    ;; Save the current repository directory as text property in case the user
-    ;; switches directories between this call and selecting a reference.
-    ;; ‘xref-backend-definitions’ falls back to the current repository if the
-    ;; property isn’t present so that users can still invoke
-    ;; ‘xref-find-definitions’ and enter a label manually.  Likewise, save
-    ;; the current package if possible by canonicalizing the label.  We don’t
-    ;; care about valid but exotic labels here, e.g., labels containing
-    ;; newlines or backslashes.
-    (let* ((this-repo (and buffer-file-name
-                           (bazel--repo-root buffer-file-name)))
-           (repo (bazel--label-repository parsed-label))
-           (package
-            (or (bazel--label-package parsed-label)
-                (and buffer-file-name this-repo
-                     (when-let* ((dir (bazel--package-dir
-                                       buffer-file-name this-repo)))
-                       (bazel--package-name dir this-repo)))))
-           (target (bazel--label-target parsed-label)))
-      (propertize (bazel--canonical (bazel--make-label repo package target))
-                  ;; The text property should really be called
-                  ;; ‘bazel-repository’, but we stick to the old name since
-                  ;; it’s technically public.
-                  'bazel-mode-workspace this-repo))))
+              (label (bazel--parse-label identifier)))
+    (let* ((file buffer-file-name)
+           (root (and file (bazel--repo-root file))))
+      (unless (bazel--label-package label)
+        ;; Save the current package if possible by canonicalizing the label.
+        (when-let* (file root (dir (bazel--package-dir file root)))
+          (setq label (bazel--make-label (bazel--label-repository label)
+                                         (bazel--package-name dir root)
+                                         (bazel--label-target label)))))
+      (bazel--make-xref-identifier root label))))
 
 (cl-defmethod xref-backend-definitions ((_backend (eql bazel-mode)) identifier)
   "Return locations where the Bazel target IDENTIFIER might be defined.
@@ -1054,29 +1040,48 @@ IDENTIFIER should be an XRef identifier returned by
   (cl-check-type identifier string)
   ;; Reparse the identifier so that users can invoke ‘xref-find-definitions’
   ;; and enter a label directly.
-  (when-let* ((label (bazel--parse-label identifier)))
-    (let ((repo (bazel--label-repository label))
-          (target (bazel--label-target label)))
-      (when-let* ((this-repo
-                   (or (get-text-property 0 'bazel-mode-workspace identifier)
-                       (and buffer-file-name
-                            (bazel--repo-root buffer-file-name))))
-                  (package
-                   (or (bazel--label-package label)
-                       (and buffer-file-name
-                            (when-let* ((dir (bazel--package-dir
-                                              buffer-file-name this-repo)))
-                              (bazel--package-name dir this-repo)))))
-                  (root (bazel--external-repo-root repo this-repo))
-                  (location (bazel--target-location root package target)))
-        (list (xref-make
-               (bazel--canonical (bazel--make-label repo package target))
-               location))))))
+  (let ((file buffer-file-name))
+    (when-let* ((label (bazel--parse-label identifier))
+                (root (or (get-text-property 0 'bazel-mode-workspace identifier)
+                          (and file (bazel--repo-root file)))))
+      ;; Try to make the label absolute.
+      (unless (bazel--label-package label)
+        (when-let* (file
+                    (dir (bazel--package-dir file root))
+                    (package (bazel--package-name dir root)))
+          (setq label (bazel--make-label (bazel--label-repository label)
+                                         package
+                                         (bazel--label-target label)))))
+      ;; Only continue if we have a package name now, otherwise there’s no way
+      ;; to locate the definition.
+      (when-let* ((_ (bazel--label-package label))
+                  (location (bazel--target-location root label)))
+        (list (xref-make (bazel--canonical label) location))))))
 
 (cl-defmethod xref-backend-identifier-completion-table
   ((_backend (eql bazel-mode)))
   "Return a completion table for Bazel targets."
   (bazel--target-completion-table nil nil))
+
+(defun bazel--make-xref-identifier (repo-root label)
+  "Return a string that can be used as an XRef identifier for a Bazel target.
+REPO-ROOT should be the name or file name of the root directory of a
+Bazel repository or nil if not known, and LABEL should be a
+‘bazel--label’ object describing an absolute Bazel label."
+  (declare (ftype (function ((or string null) bazel--label) string)))
+  (cl-check-type repo-root (or string null))
+  (cl-check-type label bazel--label)
+  (when repo-root
+    (setq repo-root (file-name-as-directory (expand-file-name repo-root))))
+  ;; Save the current repository directory as text property in case the user
+  ;; switches directories between this call and selecting a reference.
+  ;; ‘xref-backend-definitions’ falls back to the current repository if the
+  ;; property isn’t present so that users can still invoke
+  ;; ‘xref-find-definitions’ and enter a label manually.
+  (propertize (bazel--canonical label)
+              ;; The text property should really be called ‘bazel-repository’,
+              ;; but we stick to the old name since it’s technically public.
+              'bazel-mode-workspace repo-root))
 
 ;;;; Jumping from a source file to its consuming target
 
@@ -1114,8 +1119,7 @@ file."
     (xref-find-definitions
      ;; Create a target identifier similar to what
      ;; ‘xref-backend-identifier-at-point’ returns.
-     (propertize (bazel--canonical (bazel--make-label nil package target))
-                 'bazel-mode-workspace root)))
+     (bazel--make-xref-identifier root (bazel--make-label nil package target))))
   nil)
 
 (define-obsolete-function-alias 'bazel-show-consuming-rule
@@ -1187,26 +1191,34 @@ Return nil if no consuming rule target was found."
               ;; Ensure we don’t loop forever if we ended up in a weird place.
               (goto-char end))))))))
 
-(defun bazel--target-location (repo package target)
+(defun bazel--target-location (repo-root label)
   "Return an ‘xref-location’ for a Bazel target.
-The target is in the repository with root directory REPO
-and the package PACKAGE.  Its local name is TARGET.  If no target
-was found, return nil.  This function uses heuristics to find the
-target; in particular, it assumes that a target that looks like a
-valid file target is indeed a file target."
-  (declare (ftype (function (string string string) (or xref-location null))))
-  (cl-check-type repo string)
-  (cl-check-type package string)
-  (cl-check-type target string)
-  (let* ((dir (expand-file-name package repo))
-         (filename (expand-file-name target dir)))
-    (if (file-exists-p filename)
-        ;; A label that likely refers to a source file.
-        (bazel--file-location filename)
-      ;; A label that likely refers to a rule target.  Try to find the target
-      ;; definition in the BUILD file of the package.
-      (when-let* ((build-file (bazel--locate-build-file dir)))
-        (bazel--rule-target-location build-file target)))))
+REPO-ROOT is be the name or file name of a Bazel repository root
+directory, and LABEL is a ‘bazel--label’ object that should describe an
+absolute Bazel label.  If LABEL refers to an external repository, the
+name is treated as an apparent repository name as seen from the
+repository in REPO-ROOT.  If no target was found, return nil.  This
+function uses heuristics to find the target; in particular, it assumes
+that a target that looks like a valid file target is indeed a file
+target."
+  (declare (ftype (function (string bazel--label) (or xref-location null))))
+  (cl-check-type repo-root string)
+  (cl-check-type label bazel--label)
+  (let ((repo (bazel--label-repository label))
+        (package (bazel--label-package label))
+        (target (bazel--label-target label)))
+    (cl-check-type package string)
+    (cl-check-type target string)
+    (when-let* ((root (bazel--external-repo-root repo repo-root)))
+      (let* ((dir (expand-file-name package root))
+             (filename (expand-file-name target dir)))
+        (if (file-exists-p filename)
+            ;; A label that likely refers to a source file.
+            (bazel--file-location filename)
+          ;; A label that likely refers to a rule target.  Try to find the
+          ;; target definition in the BUILD file of the package.
+          (when-let* ((build-file (bazel--locate-build-file dir)))
+            (bazel--rule-target-location build-file target)))))))
 
 ;;;; Completion support
 
