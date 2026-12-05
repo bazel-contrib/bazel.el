@@ -1005,6 +1005,19 @@ This gets added to ‘xref-backend-functions’."
        (bazel--repo-root buffer-file-name)
        'bazel-mode))
 
+(cl-defstruct (bazel--label
+               (:constructor nil)
+               (:constructor bazel--make-label (repository package target))
+               (:copier nil))
+  "Represents a Bazel label, broken down into repository, package, and target."
+  (repository nil :read-only t :type (or string null)
+              :documentation "The apparent name of an external repository,
+or nil for the current repository.")
+  (package nil :read-only t :type (or string null)
+           :documentation "The package name, or nil for the current package.")
+  (target nil :read-only t :type string
+          :documentation "The local target name within its package."))
+
 (cl-defmethod xref-backend-identifier-at-point ((_backend (eql bazel-mode)))
   "Return the Bazel label at point as an XRef identifier."
   ;; This only detects string literals representing labels.
@@ -1615,19 +1628,6 @@ See Info node ‘(emacs) Compilation Mode’."
   nil)
 
 (add-hook 'compilation-finish-functions #'bazel-finish-compilation)
-
-(cl-defstruct (bazel--label
-               (:constructor nil)
-               (:constructor bazel--make-label (repository package target))
-               (:copier nil))
-  "Represents a Bazel label, broken down into repository, package, and target."
-  (repository nil :read-only t :type (or string null)
-              :documentation "The apparent name of an external repository,
-or nil for the current repository.")
-  (package nil :read-only t :type (or string null)
-           :documentation "The package name, or nil for the current package.")
-  (target nil :read-only t :type string
-          :documentation "The local target name within its package."))
 
 (cl-defstruct (bazel--visibility-error
                (:constructor nil)
