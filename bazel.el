@@ -2489,7 +2489,7 @@ the repository root directory can’t be determined for any reason."
   (declare (ftype (function ((or null string) string) string)))
   (cl-check-type apparent-repo (or null string))
   (cl-check-type this-repo-root string)
-  (cl-assert (not (string-empty-p apparent-repo)))
+  (cl-assert (not (and apparent-repo (string-empty-p apparent-repo))))
   (if apparent-repo
       ;; See https://bazel.build/remote/output-directories for some overview of
       ;; the Bazel directory layout.  Empirically, the directory
@@ -3141,7 +3141,7 @@ REPOSITORY can be nil to refer to the current repository."
   (declare (ftype (function ((or null string) string) string)))
   (cl-check-type repository (or null string))
   (cl-check-type package string)
-  (cl-assert (not (string-empty-p repository)))
+  (cl-assert (not (and repository (string-empty-p repository))))
   (if (and (stringp repository) (string-empty-p package))
       repository
     (let ((case-fold-search nil)
