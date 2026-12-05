@@ -2748,11 +2748,11 @@ test targets.  This is a helper function for
      ;; select external repositories.
      (completion-table-merge
       (when package
-        (bazel--target-completion-table-2 root "" package pattern only-tests
+        (bazel--target-completion-table-2 root nil package pattern only-tests
                                           :colon))
       ;; Relative subpackages are only allowed in target patterns.
       (when (and package pattern)
-        (bazel--target-package-completion-table root "" package pattern))
+        (bazel--target-package-completion-table root nil package pattern))
       '("//" "@")))
     ((rx bos (let prefix ?@) (* (not (any ?: ?/))) eos)
      ;; Completion for external repository names.  Don’t include the main
@@ -2774,7 +2774,7 @@ test targets.  This is a helper function for
      (bazel--completion-table-with-prefix string
        (completion-table-merge
         '(":")
-        (bazel--target-package-completion-table root (or repo "") "" pattern))))
+        (bazel--target-package-completion-table root repo "" pattern))))
     ((rx bos (let prefix (* (not (any ?:))) ?/) "..." eos)
      ;; A package wildcard may optionally be followed by a target wildcard.
      (when pattern
@@ -2790,8 +2790,7 @@ test targets.  This is a helper function for
      ;; A full package name followed by a slash must be followed by a package
      ;; name or wildcard.
      (bazel--completion-table-with-prefix string
-       (bazel--target-package-completion-table root (or repo "") package
-                                               pattern)))
+       (bazel--target-package-completion-table root repo package pattern)))
     ((rx bos
          (let prefix
            (? ?@ (let repo (+ (not (any ?: ?/))))) "//"
@@ -2802,7 +2801,7 @@ test targets.  This is a helper function for
      ;; Absolute target label prefix, including the colon.  Must complete to a
      ;; target label.
      (bazel--completion-table-with-prefix prefix
-       (bazel--target-completion-table-2 root (or repo "") package pattern
+       (bazel--target-completion-table-2 root repo package pattern
                                          only-tests nil)))
     ((rx bos
          (let prefix (? ?@ (let repo (+ (not (any ?: ?/))))) "//")
@@ -2811,13 +2810,13 @@ test targets.  This is a helper function for
      ;; Absolute package prefix, without colon.  Must complete to a package
      ;; name.
      (bazel--completion-table-with-prefix prefix
-       (bazel--target-package-completion-table root (or repo "") "" pattern)))
+       (bazel--target-package-completion-table root repo "" pattern)))
     ((rx bos (let prefix ?:) (* (not (any ?:))) eos)
      ;; Target pattern relative to the current package.  Bazel accepts this only
      ;; if the current directory is a package.
      (when package
        (bazel--completion-table-with-prefix prefix
-         (bazel--target-completion-table-2 root "" package pattern
+         (bazel--target-completion-table-2 root nil package pattern
                                            only-tests nil))))
     ((rx bos (not (any "@:/")) (* (not (any ?:))) ?/ eos)
      ;; Subpackage or subdirectory of the current package followed by a slash.
@@ -2826,8 +2825,8 @@ test targets.  This is a helper function for
      ;; differs between target patterns and labels in BUILD files.
      (when package
        (if pattern
-           (bazel--target-package-completion-table root "" package pattern)
-         (bazel--target-completion-table-2 root "" package pattern
+           (bazel--target-package-completion-table root nil package pattern)
+         (bazel--target-completion-table-2 root nil package pattern
                                            only-tests nil))))
     ((rx bos
          (let prefix (let subpackage (not (any "@:/")) (* (not (any ?:)))) ?:)
@@ -2837,7 +2836,7 @@ test targets.  This is a helper function for
      ;; followed by a target name or wildcard.
      (when (and package pattern)
        (bazel--completion-table-with-prefix prefix
-         (bazel--target-completion-table-2 root ""
+         (bazel--target-completion-table-2 root nil
                                            (file-name-concat package subpackage)
                                            pattern only-tests nil))))
     ((rx bos (not (any "@:/")) (* (not (any ?:))) eos)
@@ -2845,10 +2844,10 @@ test targets.  This is a helper function for
      ;; package.  Prefer targets.
      (when package
        (completion-table-merge
-        (bazel--target-completion-table-2 root "" package pattern only-tests
+        (bazel--target-completion-table-2 root nil package pattern only-tests
                                           :colon)
         (when pattern
-          (bazel--target-package-completion-table root "" package
+          (bazel--target-package-completion-table root nil package
                                                   pattern)))))))
 
 (eval-when-compile
@@ -2907,16 +2906,16 @@ for ‘bazel--target-completion-table’."
 (defun bazel--target-package-completion-table (root repo package pattern)
   "Return a completion table for package patterns.
 ROOT is the main repository root, REPO is apparent name of the external
-repository or the empty string for the main repository, and PACKAGE is
+repository or the nil for the current repository, and PACKAGE is
 the current package.  If PATTERN is non-nil, complete target patterns
 and include wildcards.  This is a helper function for
 ‘bazel--target-completion-table’."
-  (declare (ftype (function (string string string t) t)))
+  (declare (ftype (function (string (or string null) string t) t)))
   (cl-check-type root string)
-  (cl-check-type repo string)
+  (cl-check-type repo (or string null))
   (cl-check-type package string)
-  (when-let* ((root (if (string-empty-p repo) root
-                      (bazel--external-repo-root repo root)))
+  (cl-assert (not (and repo (string-empty-p repo))))
+  (when-let* ((root (bazel--external-repo-root repo root))
               (dir (file-name-as-directory (expand-file-name package root))))
     (lambda (string predicate action)
       (let* ((slash (string-match-p (rx ?/ (* (not (any ?/))) eos) string))
@@ -2981,19 +2980,19 @@ This is a helper function for
     (root repo package pattern only-tests colon)
   "Return a completion table for Bazel targets or target patterns.
 ROOT is the main repository root, REPO is the apparent name of the
-external repository or the empty string for the main repository, and
+external repository or nil for the current repository, and
 PACKAGE is the package name within the repository.  If PATTERN is
 non-nil, complete target patterns, include target wildcards like “:all”,
 and skip files.  If ONLY-TESTS is non-nil, restrict rule target
 completion to test targets.  If COLON is non-nil, prefix the wildcards
 with a colon.  This is a helper function for
 ‘bazel--target-completion-table’."
-  (declare (ftype (function (string string string t t t) t)))
+  (declare (ftype (function (string (or string null) string t t t) t)))
   (cl-check-type root string)
-  (cl-check-type repo string)
+  (cl-check-type repo (or string null))
   (cl-check-type package string)
-  (when-let* ((external-root (if (string-empty-p repo) root
-                               (bazel--external-repo-root repo root)))
+  (cl-assert (not (and repo (string-empty-p repo))))
+  (when-let* ((external-root (bazel--external-repo-root repo root))
               (build-file (bazel--locate-build-file
                            (expand-file-name package external-root))))
     (let ((completion-regexp-list
