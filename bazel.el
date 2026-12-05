@@ -1699,8 +1699,7 @@ This function is suitable for ‘compilation-finish-functions’."
     (with-current-buffer buffer
       (let ((case-fold-search nil)
             (search-spaces-regexp nil)
-            (errors ())
-            (ask (eq bazel-fix-visibility 'ask)))
+            (errors ()))
         (save-excursion
           ;; First search for error messages concerning visibility.  If there
           ;; are none (typical case), we don’t have to hit the filesystem.
@@ -1746,7 +1745,7 @@ This function is suitable for ‘compilation-finish-functions’."
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
             (dolist (error (nreverse errors))
-              (when (bazel--ask-visibility error ask)
+              (when (bazel--ask-visibility error)
                 (bazel--add-visibility root error))))))))
   nil)
 
@@ -2002,30 +2001,32 @@ See Info node ‘(elisp) Display Margins’."
       (set-window-buffer window buffer)))
   nil)
 
-(defun bazel--ask-visibility (error ask)
+(defun bazel--ask-visibility (error)
   "Prompt user whether to fix a visibility error.
 ERROR is an object of type ‘bazel--visibility-error’ describing the
 missing visibility.  If ASK is non-nil, prompt the user using
 ‘y-or-n-p’, and temporarily highlight the error message."
-  (declare (ftype (function (bazel--visibility-error t) boolean)))
+  (declare (ftype (function (bazel--visibility-error) boolean)))
   (cl-check-type error bazel--visibility-error)
-  (or (not ask)
-      (let* ((source (bazel--visibility-error-source error))
-             (src-repo (bazel--label-repository source))
-             (src-package (bazel--label-package source))
-             (destination (bazel--visibility-error-destination error))
-             (value (bazel--canonical
-                     (bazel--make-label src-repo src-package "__pkg__")))
-             (canonical (bazel--canonical destination))
-             (begin (bazel--visibility-error-begin error))
-             (end (bazel--visibility-error-end error))
-             (buffer (marker-buffer begin)))
-        (when (buffer-live-p buffer)
-          (display-buffer buffer)
-          (with-current-buffer buffer
-            (pulse-momentary-highlight-region begin end)))
-        (y-or-n-p (format-message "Make %s visible to %s? "
-                                  value canonical)))))
+  (cl-case bazel-fix-visibility
+    ((nil) nil)
+    (ask (let* ((source (bazel--visibility-error-source error))
+                (src-repo (bazel--label-repository source))
+                (src-package (bazel--label-package source))
+                (destination (bazel--visibility-error-destination error))
+                (value (bazel--canonical
+                        (bazel--make-label src-repo src-package "__pkg__")))
+                (canonical (bazel--canonical destination))
+                (begin (bazel--visibility-error-begin error))
+                (end (bazel--visibility-error-end error))
+                (buffer (marker-buffer begin)))
+           (when (buffer-live-p buffer)
+             (display-buffer buffer)
+             (with-current-buffer buffer
+               (pulse-momentary-highlight-region begin end)))
+           (y-or-n-p (format-message "Make %s visible to %s? "
+                                     value canonical))))
+    (t t)))
 
 (defun bazel--add-visibility (root error)
   "Fix a Bazel visibility error.
