@@ -2018,12 +2018,14 @@ missing visibility.  If ASK is non-nil, prompt the user using
                      (bazel--make-label src-repo src-package "__pkg__")))
              (canonical (bazel--canonical destination))
              (begin (bazel--visibility-error-begin error))
-             (end (bazel--visibility-error-end error)))
-        (with-current-buffer (marker-buffer begin)
-          (display-buffer (current-buffer))
-          (pulse-momentary-highlight-region begin end)
-          (y-or-n-p (format-message "Make %s visible to %s? "
-                                    value canonical))))))
+             (end (bazel--visibility-error-end error))
+             (buffer (marker-buffer begin)))
+        (when (buffer-live-p buffer)
+          (display-buffer buffer)
+          (with-current-buffer buffer
+            (pulse-momentary-highlight-region begin end)))
+        (y-or-n-p (format-message "Make %s visible to %s? "
+                                  value canonical)))))
 
 (defun bazel--add-visibility (root error)
   "Fix a Bazel visibility error.
