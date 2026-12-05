@@ -1010,28 +1010,29 @@ This gets added to ‘xref-backend-functions’."
   ;; This only detects string literals representing labels.
   (when-let* ((identifier (bazel--string-at-point))
               (parsed-label (bazel--parse-label identifier)))
-    (cl-destructuring-bind (repo package target) parsed-label
-      ;; Save the current repository directory as text property in case the user
-      ;; switches directories between this call and selecting a reference.
-      ;; ‘xref-backend-definitions’ falls back to the current repository if the
-      ;; property isn’t present so that users can still invoke
-      ;; ‘xref-find-definitions’ and enter a label manually.  Likewise, save
-      ;; the current package if possible by canonicalizing the label.  We don’t
-      ;; care about valid but exotic labels here, e.g., labels containing
-      ;; newlines or backslashes.
-      (let* ((this-repo (and buffer-file-name
-                             (bazel--repo-root buffer-file-name)))
-             (package
-              (or package
-                  (and buffer-file-name this-repo
-                       (when-let* ((dir (bazel--package-dir
-                                         buffer-file-name this-repo)))
-                         (bazel--package-name dir this-repo))))))
-        (propertize (bazel--canonical repo package target)
-                    ;; The text property should really be called
-                    ;; ‘bazel-repository’, but we stick to the old name since
-                    ;; it’s technically public.
-                    'bazel-mode-workspace this-repo)))))
+    ;; Save the current repository directory as text property in case the user
+    ;; switches directories between this call and selecting a reference.
+    ;; ‘xref-backend-definitions’ falls back to the current repository if the
+    ;; property isn’t present so that users can still invoke
+    ;; ‘xref-find-definitions’ and enter a label manually.  Likewise, save
+    ;; the current package if possible by canonicalizing the label.  We don’t
+    ;; care about valid but exotic labels here, e.g., labels containing
+    ;; newlines or backslashes.
+    (let* ((this-repo (and buffer-file-name
+                           (bazel--repo-root buffer-file-name)))
+           (repo (bazel--label-repository parsed-label))
+           (package
+            (or (bazel--label-package parsed-label)
+                (and buffer-file-name this-repo
+                     (when-let* ((dir (bazel--package-dir
+                                       buffer-file-name this-repo)))
+                       (bazel--package-name dir this-repo)))))
+           (target (bazel--label-target parsed-label)))
+      (propertize (bazel--canonical (bazel--make-label repo package target))
+                  ;; The text property should really be called
+                  ;; ‘bazel-repository’, but we stick to the old name since
+                  ;; it’s technically public.
+                  'bazel-mode-workspace this-repo))))
 
 (cl-defmethod xref-backend-definitions ((_backend (eql bazel-mode)) identifier)
   "Return locations where the Bazel target IDENTIFIER might be defined.
@@ -1040,21 +1041,24 @@ IDENTIFIER should be an XRef identifier returned by
   (cl-check-type identifier string)
   ;; Reparse the identifier so that users can invoke ‘xref-find-definitions’
   ;; and enter a label directly.
-  (pcase (bazel--parse-label identifier)
-    (`(,repo ,package ,target)
-     (when-let* ((this-repo
-                  (or (get-text-property 0 'bazel-mode-workspace identifier)
-                      (and buffer-file-name
-                           (bazel--repo-root buffer-file-name))))
-                 (package
-                  (or package
-                      (and buffer-file-name
-                           (when-let* ((dir (bazel--package-dir
-                                             buffer-file-name this-repo)))
-                             (bazel--package-name dir this-repo)))))
-                 (root (bazel--external-repo-root repo this-repo))
-                 (location (bazel--target-location root package target)))
-       (list (xref-make (bazel--canonical repo package target) location))))))
+  (when-let* ((label (bazel--parse-label identifier)))
+    (let ((repo (bazel--label-repository label))
+          (target (bazel--label-target label)))
+      (when-let* ((this-repo
+                   (or (get-text-property 0 'bazel-mode-workspace identifier)
+                       (and buffer-file-name
+                            (bazel--repo-root buffer-file-name))))
+                  (package
+                   (or (bazel--label-package label)
+                       (and buffer-file-name
+                            (when-let* ((dir (bazel--package-dir
+                                              buffer-file-name this-repo)))
+                              (bazel--package-name dir this-repo)))))
+                  (root (bazel--external-repo-root repo this-repo))
+                  (location (bazel--target-location root package target)))
+        (list (xref-make
+               (bazel--canonical (bazel--make-label repo package target))
+               location))))))
 
 (cl-defmethod xref-backend-identifier-completion-table
   ((_backend (eql bazel-mode)))
@@ -1097,7 +1101,7 @@ file."
     (xref-find-definitions
      ;; Create a target identifier similar to what
      ;; ‘xref-backend-identifier-at-point’ returns.
-     (propertize (bazel--canonical nil package target)
+     (propertize (bazel--canonical (bazel--make-label nil package target))
                  'bazel-mode-workspace root)))
   nil)
 
@@ -1612,6 +1616,19 @@ See Info node ‘(emacs) Compilation Mode’."
 
 (add-hook 'compilation-finish-functions #'bazel-finish-compilation)
 
+(cl-defstruct (bazel--label
+               (:constructor nil)
+               (:constructor bazel--make-label (repository package target))
+               (:copier nil))
+  "Represents a Bazel label, broken down into repository, package, and target."
+  (repository nil :read-only t :type (or string null)
+              :documentation "The apparent name of an external repository,
+or nil for the current repository.")
+  (package nil :read-only t :type (or string null)
+           :documentation "The package name, or nil for the current package.")
+  (target nil :read-only t :type string
+          :documentation "The local target name within its package."))
+
 (cl-defstruct (bazel--visibility-error
                (:constructor nil)
                (:constructor bazel--make-visibility-error)
@@ -1986,11 +2003,15 @@ BUILD file."
   (let ((source (bazel--visibility-error-source error))
         (destination (bazel--visibility-error-destination error)))
     (pcase (bazel--parse-label source)
-      (`(,src-repo ,(and (pred stringp) src-package) ,_)
+      ((cl-struct bazel--label
+                  (repository src-repo)
+                  (package (and (pred stringp) src-package)))
        (pcase (bazel--parse-label destination)
-         (`(,(and (or 'nil "") dest-repo)
-            ,(and (pred stringp) dest-package) ,_)
-          (let ((value (bazel--canonical src-repo src-package "__pkg__")))
+         ((cl-struct bazel--label
+                     (repository (and (or 'nil "") dest-repo))
+                     (package (and (pred stringp) dest-package)))
+          (let ((value (bazel--canonical
+                        (bazel--make-label src-repo src-package "__pkg__"))))
             (when (or (not ask)
                       (let ((begin (bazel--visibility-error-begin error))
                             (end (bazel--visibility-error-end error)))
@@ -2258,7 +2279,7 @@ Return nil if no .bazelignore file exists."
           (or (run-hook-with-args-until-success 'bazel-test-at-point-functions)
               (user-error "Point is not on a test case"))))
     (bazel--compile "test" (concat "--test_filter=" name) "--"
-                    (bazel--canonical nil package target)))
+                    (bazel--canonical (bazel--make-label nil package target))))
   nil)
 
 ;;;###autoload
@@ -2334,7 +2355,7 @@ was found."
       (when-let* ((build-file (bazel--locate-build-file dir))
                   (target (bazel--consuming-target build-file relative-file
                                                    case-fold-file only-tests)))
-        (bazel--canonical nil package target)))))
+        (bazel--canonical (bazel--make-label nil package target))))))
 
 ;;;; Language-specific support
 
@@ -3093,14 +3114,11 @@ name."
 
 (defun bazel--parse-label (label)
   "Parse Bazel label LABEL.
-If LABEL isn’t syntactically valid, return nil.  Otherwise, return a
-triple (REPO PACKAGE TARGET).  REPO is nil (for the current repository)
-or an apparent name referring to some external repository.  PACKAGE is
-nil (for the current package) or a package name string.  TARGET is a
-string referring to the local name of LABEL.  See URL
+If LABEL isn’t syntactically valid, return nil.  Otherwise, return an
+object of type ‘bazel--label’.  See URL
 ‘https://bazel.build/concepts/labels#labels-lexical-specification’ for
 the lexical syntax of labels."
-  (declare (ftype (function (string) list)))
+  (declare (ftype (function (string) (or null bazel--label))))
   (cl-check-type label string)
   (let ((case-fold-search nil)
         (search-spaces-regexp nil))
@@ -3148,7 +3166,7 @@ the lexical syntax of labels."
                                         "!%@^_` \"#$&'()*+,;<=>?[]{|}~/."))
                                 eos)
                             target)
-            (list repo package target))))))
+            (bazel--make-label repo package target))))))
 
 (defun bazel--default-target (repository package)
   "Return the default target name for REPOSITORY and PACKAGE.
@@ -3167,18 +3185,19 @@ REPOSITORY can be nil to refer to the current repository."
         ((rx (or bos ?/) (let target (* (not ?/))) eos)
          target)))))
 
-(defun bazel--canonical (repository package target)
-  "Return a canonical label.
-REPOSITORY is either nil (referring to the current repository), the
-empty string (referring to the main repository), or an external
-repository name.  PACKAGE and TARGET should both be strings.  Return
-either @REPOSITORY//PACKAGE:TARGET or //PACKAGE:TARGET."
-  (declare (ftype (function ((or null string) string string) string))
+(defun bazel--canonical (label)
+  "Return the canonical form of a label, as a string.
+LABEL must be a ‘bazel--label’ object; its package must be non-nil.
+Return either @REPOSITORY//PACKAGE:TARGET or //PACKAGE:TARGET."
+  (declare (ftype (function (bazel--label) string))
            (side-effect-free t))
-  (cl-check-type repository (or null string))
-  (cl-check-type package string)
-  (cl-check-type target string)
-  (concat (and repository (concat "@" repository)) "//" package ":" target))
+  (let ((repository (bazel--label-repository label))
+        (package (bazel--label-package label))
+        (target (bazel--label-target label)))
+    (cl-check-type repository (or null string))
+    (cl-check-type package string)
+    (cl-check-type target string)
+    (concat (and repository (concat "@" repository)) "//" package ":" target)))
 
 (defun bazel--remove-slash (string)
   "Remove a final slash from STRING."
