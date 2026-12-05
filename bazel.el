@@ -1699,7 +1699,7 @@ This function is suitable for ‘compilation-finish-functions’."
     (with-current-buffer buffer
       (let ((case-fold-search nil)
             (search-spaces-regexp nil)
-            (infos ())
+            (errors ())
             (ask (eq bazel-fix-visibility 'ask)))
         (save-excursion
           ;; First search for error messages concerning visibility.  If there
@@ -1741,13 +1741,13 @@ This function is suitable for ‘compilation-finish-functions’."
                            :destination destination
                            :begin (copy-marker begin t)
                            :end (copy-marker end nil))
-                          infos))))))))
-        (when infos
+                          errors))))))))
+        (when errors
           ;; Only continue if we’re in a Bazel repository.
           (when-let* ((root (bazel--repo-root default-directory)))
-            (dolist (info (nreverse infos))
-              (when (bazel--ask-visibility info ask)
-                (bazel--add-visibility root info))))))))
+            (dolist (error (nreverse errors))
+              (when (bazel--ask-visibility error ask)
+                (bazel--add-visibility root error))))))))
   nil)
 
 (cl-defstruct (bazel--coverage (:constructor bazel--make-coverage)
