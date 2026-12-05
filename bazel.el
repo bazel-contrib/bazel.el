@@ -2755,21 +2755,20 @@ test targets.  This is a helper function for
         (bazel--target-package-completion-table root "" package pattern))
       '("//" "@")))
     ((rx bos (let prefix ?@) (* (not (any ?: ?/))) eos)
-     ;; Completion for external repository names.  Also include the main (empty)
-     ;; repository here.
+     ;; Completion for external repository names.  Don’t include the main
+     ;; (empty) repository here.
      (bazel--completion-table-with-prefix prefix
-       (completion-table-merge (bazel--target-repo-completion-table root)
-                               '("//"))))
+       (bazel--target-repo-completion-table root)))
     ((rx bos (let prefix (* (not (any ?:))) "/...:"))
      ;; Combination of package wildcard and target wildcard.
      (when pattern
        (bazel--completion-table-with-prefix prefix
          '("all" "all-targets" "*"))))
-    ((rx bos (let prefix (? ?@ (* (not (any ?: ?/))))) ?/ eos)
+    ((rx bos (let prefix (? ?@ (+ (not (any ?: ?/))))) ?/ eos)
      ;; A single slash, optionally preceded by a repository reference, can only
      ;; be completed to “//”.
      (bazel--completion-table-with-prefix prefix '("//")))
-    ((rx bos (? ?@ (let repo (* (not (any ?: ?/))))) "//" eos)
+    ((rx bos (? ?@ (let repo (+ (not (any ?: ?/))))) "//" eos)
      ;; In the repository root, offer “:” to start completing rule targets, as
      ;; well as subpackages.
      (bazel--completion-table-with-prefix string
@@ -2795,7 +2794,7 @@ test targets.  This is a helper function for
                                                pattern)))
     ((rx bos
          (let prefix
-           (? ?@ (let repo (* (not (any ?: ?/))))) "//"
+           (? ?@ (let repo (+ (not (any ?: ?/))))) "//"
            (let package (* (not (any ?:))))
            ?:)
          (* (not (any ?:)))
@@ -2806,7 +2805,7 @@ test targets.  This is a helper function for
        (bazel--target-completion-table-2 root (or repo "") package pattern
                                          only-tests nil)))
     ((rx bos
-         (let prefix (? ?@ (let repo (* (not (any ?: ?/))))) "//")
+         (let prefix (? ?@ (let repo (+ (not (any ?: ?/))))) "//")
          (+ (not (any ?:)))
          eos)
      ;; Absolute package prefix, without colon.  Must complete to a package
