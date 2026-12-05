@@ -921,11 +921,9 @@ list."
   (declare (ftype (function (symbol (or string null)) (or string null))))
   (cl-check-type type symbol)
   (cl-check-type filename (or string null))
-  (append
-   (and filename
-        (when-let* ((name (bazel--repo-relative-name filename)))
-          (list (concat "-path=" name))))
-   (and type (list (concat "-type=" (symbol-name type))))))
+  (append (when-let* (filename (name (bazel--repo-relative-name filename)))
+            (list (concat "-path=" name)))
+          (and type (list (concat "-type=" (symbol-name type))))))
 
 (defun bazel--make-diagnostics (output-buffer)
   "Return Flymake diagnostics for the Buildifier report in OUTPUT-BUFFER.
@@ -1231,22 +1229,22 @@ See Info node ‘(elisp) Completion in Buffers’ for context."
   ;; This function should be fast, so we perform the quick checks (reading
   ;; variables, syntax tables) first before hitting the filesystem to find the
   ;; repository root.
-  (when-let* ((file-name buffer-file-name))
-    (when (derived-mode-p 'bazel-mode)
-      ;; We assume for now that labels always appear as strings.  That should
-      ;; cover most cases (e.g. “deps” attributes), but not add large amounts of
-      ;; false positives.
-      (let ((state (syntax-ppss)))
-        (when (ppss-string-terminator state) ; in string
-          (let ((start (1+ (ppss-comment-or-string-start state))))
-            (save-excursion
-              ;; Jump to the closing quotation mark.
-              (parse-partial-sexp (point) (point-max) nil nil state
-                                  'syntax-table)
-              (let ((end (1- (point))))
-                (when (>= end start)
-                  (when-let* ((table (bazel--completion-at-point-table start)))
-                    (list start end table)))))))))))
+  (when-let* ((file-name buffer-file-name)
+              (_ (derived-mode-p 'bazel-mode)))
+    ;; We assume for now that labels always appear as strings.  That should
+    ;; cover most cases (e.g. “deps” attributes), but not add large amounts of
+    ;; false positives.
+    (let ((state (syntax-ppss)))
+      (when (ppss-string-terminator state) ; in string
+        (let ((start (1+ (ppss-comment-or-string-start state))))
+          (save-excursion
+            ;; Jump to the closing quotation mark.
+            (parse-partial-sexp (point) (point-max) nil nil state
+                                'syntax-table)
+            (let ((end (1- (point))))
+              (when-let* ((_ (>= end start))
+                          (table (bazel--completion-at-point-table start)))
+                (list start end table)))))))))
 
 (defun bazel--completion-at-point-table (start)
   "Return a completion table for ‘completion-at-point-functions’.
@@ -1692,21 +1690,20 @@ This function is suitable for ‘compilation-finish-functions’."
                 ;; avoid clashes with filename handlers) and make them remote if
                 ;; necessary.
                 (push (concat remote (file-name-quote file)) files)))))
-        (when files
-          ;; Only continue if we’re in a Bazel repository.
-          (when-let* ((root (bazel--repo-root default-directory)))
-            ;; COVERAGE maps buffers to hashtables that in turn map line numbers
-            ;; to ‘bazel--coverage’ structures.  We first collect coverage
-            ;; information into this hashtable to correctly deal with duplicate
-            ;; file sections.
-            (let ((coverage (make-hash-table :test #'eq)))
-              (dolist (file files)
-                (with-temp-buffer
-                  ;; Don’t bail out if the coverage file can’t be read.  Maybe
-                  ;; it has already been garbage-collected.
-                  (ignore-error file-missing (insert-file-contents file))
-                  (bazel--parse-coverage root coverage)))
-              (maphash #'bazel--display-coverage coverage)))))))
+        ;; Only continue if we’re in a Bazel repository.
+        (when-let* (files (root (bazel--repo-root default-directory)))
+          ;; COVERAGE maps buffers to hashtables that in turn map line numbers
+          ;; to ‘bazel--coverage’ structures.  We first collect coverage
+          ;; information into this hashtable to correctly deal with duplicate
+          ;; file sections.
+          (let ((coverage (make-hash-table :test #'eq)))
+            (dolist (file files)
+              (with-temp-buffer
+                ;; Don’t bail out if the coverage file can’t be read.  Maybe it
+                ;; has already been garbage-collected.
+                (ignore-error file-missing (insert-file-contents file))
+                (bazel--parse-coverage root coverage)))
+            (maphash #'bazel--display-coverage coverage))))))
   (when (and bazel-fix-visibility (string-prefix-p "exited abnormally" message))
     (with-current-buffer buffer
       (let ((case-fold-search nil)
@@ -1753,13 +1750,12 @@ This function is suitable for ‘compilation-finish-functions’."
                             :begin (copy-marker begin t)
                             :end (copy-marker end nil))
                            errors))))))
-        (when errors
-          ;; Only continue if we’re in a Bazel repository.
-          (when-let* ((root (bazel--repo-root default-directory)))
-            (cl-flet ((act (error) (bazel--add-visibility root error)))
-              (map-y-or-n-p #'bazel--visibility-prompt #'act (nreverse errors)
-                            '("visibility error" "visibility errors"
-                              "add required visibility"))))))))
+        ;; Only continue if we’re in a Bazel repository.
+        (when-let* (errors (root (bazel--repo-root default-directory)))
+          (cl-flet ((act (error) (bazel--add-visibility root error)))
+            (map-y-or-n-p #'bazel--visibility-prompt #'act (nreverse errors)
+                          '("visibility error" "visibility errors"
+                            "add required visibility")))))))
   nil)
 
 (cl-defstruct (bazel--coverage (:constructor bazel--make-coverage)
