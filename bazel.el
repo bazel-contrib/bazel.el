@@ -2821,7 +2821,7 @@ test targets.  This is a helper function for
        (bazel--completion-table-with-prefix prefix
          (bazel--target-completion-table-2 root "" package pattern
                                            only-tests nil))))
-    ((rx bos (+ (not (any ?:))) ?/ eos)
+    ((rx bos (not (any "@:/")) (* (not (any ?:))) ?/ eos)
      ;; Subpackage or subdirectory of the current package followed by a slash.
      ;; Normally followed by another package name or wildcard, but can also be a
      ;; target name containing a slash.  The interpretation of this clause
@@ -2832,7 +2832,7 @@ test targets.  This is a helper function for
          (bazel--target-completion-table-2 root "" package pattern
                                            only-tests nil))))
     ((rx bos
-         (let prefix (let subpackage (+ (not (any ?:)))) ?:)
+         (let prefix (let subpackage (not (any "@:/")) (* (not (any ?:)))) ?:)
          (* (not (any ?:)))
          eos)
      ;; Target pattern in a subpackage of the current package.  Must be
@@ -2844,7 +2844,7 @@ test targets.  This is a helper function for
          (bazel--completion-table-with-prefix prefix
            (bazel--target-completion-table-2 root "" pkg pattern
                                              only-tests nil)))))
-    ((rx bos (+ (not (any ?:))) eos)
+    ((rx bos (not (any "@:/")) (* (not (any ?:))) eos)
      ;; Something else, could be either a target or a subpackage of the current
      ;; package.  Prefer targets.
      (when package
