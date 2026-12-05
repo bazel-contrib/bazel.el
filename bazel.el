@@ -2837,12 +2837,10 @@ test targets.  This is a helper function for
      ;; Target pattern in a subpackage of the current package.  Must be
      ;; followed by a target name or wildcard.
      (when (and package pattern)
-       (let ((package (if (string-empty-p package)
-                          subpackage
-                        (concat package "/" subpackage))))
-         (bazel--completion-table-with-prefix prefix
-           (bazel--target-completion-table-2 root "" package pattern
-                                             only-tests nil)))))
+       (bazel--completion-table-with-prefix prefix
+         (bazel--target-completion-table-2 root ""
+                                           (file-name-concat package subpackage)
+                                           pattern only-tests nil))))
     ((rx bos (not (any "@:/")) (* (not (any ?:))) eos)
      ;; Something else, could be either a target or a subpackage of the current
      ;; package.  Prefer targets.
