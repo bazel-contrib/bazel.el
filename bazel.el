@@ -2005,8 +2005,9 @@ See Info node ‘(elisp) Display Margins’."
 (defun bazel--visibility-prompt (error)
   "Return a prompt for the user whether to fix a visibility error.
 ERROR is an object of type ‘bazel--visibility-error’ describing the
-missing visibility.  If ASK is non-nil, return a prompt for ‘y-or-n-p’,
-and temporarily highlight the error message."
+missing visibility.  Depending on the value of the user option
+‘bazel-fix-visibility’, return a prompt for ‘y-or-n-p’ and temporarily
+highlight the error message."
   (declare (ftype (function (bazel--visibility-error) (or string boolean))))
   (cl-check-type error bazel--visibility-error)
   (cl-case bazel-fix-visibility
