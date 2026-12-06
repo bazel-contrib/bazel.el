@@ -43,6 +43,7 @@
 (require 'speedbar)
 (require 'subr-x)
 (require 'syntax)
+(require 'tramp)
 (require 'url)
 (require 'vc-git)
 (require 'warnings)
@@ -1058,6 +1059,49 @@ gets killed early."
                                           (try-completion string collection))
                                  " (cc_library)")))))
               (_ (ert-fail (format "Unexpected arguments %S" got-args))))))))))
+
+(ert-deftest bazel-mode/completion-at-point/remote ()
+  "Test for ‘completion-at-point’ in ‘bazel-mode’ if the file is remote."
+  (bazel-test--with-workspace local-ws "completion-at-point.org"
+    (let ((tramp-histfile-override t))
+      (should (file-remote-p ert-remote-temporary-file-directory))
+      (ert-with-temp-directory remote-ws
+        :prefix ert-remote-temporary-file-directory
+        (should (file-remote-p remote-ws))
+        (dolist (file '("MODULE.bazel" "BUILD"))
+          (copy-file (expand-file-name file local-ws) remote-ws))
+        (with-temp-buffer
+          (insert-file-contents (expand-file-name "BUILD" remote-ws) :visit)
+          (setq default-directory remote-ws)
+          (bazel-build-mode)
+          (let* ((case-fold-search nil)
+                 (search-spaces-regexp nil)
+                 (non-essential t)
+                 (got-args ())
+                 (completion-in-region-function
+                  (lambda (start end collection predicate)
+                    (push (list start end collection predicate) got-args))))
+            (re-search-forward
+             (rx bol (+ blank) "deps = [\"" (group "//:l") (group "i") "\"]"))
+            (let ((want-begin (match-beginning 1))
+                  (want-end (match-end 2))
+                  (point (match-beginning 2))
+                  (string (match-string-no-properties 1)))
+              (goto-char point)
+              (completion-at-point)
+              (pcase got-args
+                (`((,begin ,end ,collection nil))
+                 (should (integer-or-marker-p begin))
+                 (should (integer-or-marker-p end))
+                 (should (= begin want-begin))
+                 (should (= end want-end))
+                 ;; Because the file is remote and ‘non-essential’ is t, we
+                 ;; should run into the path where completion bails out to avoid
+                 ;; disk access.
+                 (should-not (try-completion string collection))
+                 (should-not (all-completions string collection)))
+                (_
+                 (ert-fail (format "Unexpected arguments %S" got-args)))))))))))
 
 (ert-deftest bazel-test-at-point ()
   (bazel-test--with-workspace dir "test-at-point-elisp.org"
