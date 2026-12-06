@@ -180,20 +180,17 @@ flag.  See URL
 ‘https://github.com/bazel-contrib/buildtools/blob/v10.2.0/buildifier/config/validation.go#L29’.
 If nil, don’t pass a -type flag to Buildifier.")
 
-(eval-when-compile
-  (defmacro bazel--with-temp-file (var val &rest body)
-    "Evaluate VAL and bind it to VAR in BODY.
-Assume that VAL returns the name of a temporary file.  After BODY
+(defun bazel--call-with-temp-file (filename function)
+  "Call FUNCTION, deleting FILENAME afterwards.
+Assume that FILENAME is name of a temporary file.  After FUNCTION
 finishes, delete the temporary file."
-    (declare (ftype (function (symbol t &rest t) t))
-             (debug (symbolp form body))
-             (indent 2))
-    (cl-with-gensyms (file)
-      `(let ((,file ,val))
-         (unwind-protect
-             (let ((,var ,file))
-               ,@body)
-           (delete-file ,file))))))
+  (declare (ftype (function (string (function () t)) t))
+           (indent 1))
+  (cl-check-type filename string)
+  (cl-check-type function function)
+  (unwind-protect
+      (funcall function)
+    (delete-file filename)))
 
 (defun bazel-buildifier (&optional type)
   "Format current buffer using Buildifier.
@@ -211,37 +208,39 @@ or ‘default’, corresponding to the file types documented at URL
   (let ((dir default-directory)
         (input-file buffer-file-name)
         (temp-buffer (temp-buffer-window-setup "*buildifier*"))
-        (type (or type bazel--buildifier-type)))
+        (type (or type bazel--buildifier-type))
+        (temp-file (make-nearby-temp-file "buildifier-input-")))
     ;; Run Buildifier on a file to support remote BUILD files.
-    (bazel--with-temp-file temp-file
-        (make-nearby-temp-file "buildifier-input-")
-      (write-region (point-min) (point-max) temp-file nil :silent)
-      (let* ((command `(,bazel-buildifier-command
-                        ,@(bazel--buildifier-file-flags type input-file)
-                        "--" ,(file-name-unquote (file-local-name temp-file))))
-             (default-directory dir)
-             (inhibit-read-only t)
-             (process-file-side-effects t)
-             (return-code (apply #'process-file (car command) nil temp-buffer
-                                 nil (cdr command))))
-        (if (eq return-code 0)
-            (progn
-              (insert-file-contents temp-file nil nil nil :replace)
-              (kill-buffer temp-buffer))
-          (with-current-buffer temp-buffer
-            (when-let* ((root (bazel--repo-root (or input-file dir))))
-              ;; Files in Buildifier error messages are local to the repository
-              ;; root.  Make sure that ‘next-error’ finds them.
-              (setq-local default-directory root))
-            (goto-char (point-max))
-            (insert ?\n "Process buildifier "
-                    (if (stringp return-code)
-                        (downcase return-code) ; signal name
-                      (format "exited abnormally with code %d" return-code))
-                    ?\n)
-            (goto-char (point-min))
-            (compilation-minor-mode))
-          (temp-buffer-window-show temp-buffer)))))
+    (bazel--call-with-temp-file temp-file
+      (lambda ()
+        (write-region (point-min) (point-max) temp-file nil :silent)
+        (let* ((command `(,bazel-buildifier-command
+                          ,@(bazel--buildifier-file-flags type input-file)
+                          "--"
+                          ,(file-name-unquote (file-local-name temp-file))))
+               (default-directory dir)
+               (inhibit-read-only t)
+               (process-file-side-effects t)
+               (return-code (apply #'process-file (car command) nil temp-buffer
+                                   nil (cdr command))))
+          (if (eq return-code 0)
+              (progn
+                (insert-file-contents temp-file nil nil nil :replace)
+                (kill-buffer temp-buffer))
+            (with-current-buffer temp-buffer
+              (when-let* ((root (bazel--repo-root (or input-file dir))))
+                ;; Files in Buildifier error messages are local to the
+                ;; repository root.  Make sure that ‘next-error’ finds them.
+                (setq-local default-directory root))
+              (goto-char (point-max))
+              (insert ?\n "Process buildifier "
+                      (if (stringp return-code)
+                          (downcase return-code) ; signal name
+                        (format "exited abnormally with code %d" return-code))
+                      ?\n)
+              (goto-char (point-min))
+              (compilation-minor-mode))
+            (temp-buffer-window-show temp-buffer))))))
   nil)
 
 (defun bazel--buildifier-before-save-hook ()
@@ -1123,28 +1122,22 @@ file."
 (define-obsolete-function-alias 'bazel-show-consuming-rule
   #'bazel-show-consuming-target "2026-04-16")
 
-(eval-when-compile
-  (defmacro bazel--with-file-buffer (existing filename &rest body)
-    "Evaluate BODY in some buffer that contains the contents of FILENAME.
-If there’s an existing buffer visiting FILENAME, use that and
-bind EXISTING to t.  Otherwise, create a new temporary buffer,
-insert the contents of FILENAME there, and bind EXISTING to nil.
-In any case, return the value of the last BODY form."
-    (declare (ftype (function (symbol t &rest t) t))
-             (debug (symbolp form body))
-             (indent 2))
-    (cl-check-type existing symbol)
-    (cl-once-only (filename)
-      (cl-with-gensyms (function buffer arg)
-        ;; Bind a temporary function to reduce code duplication in the
-        ;; byte-compiled version.
-        `(cl-flet ((,function (,arg) (let ((,existing ,arg)) ,@body)))
-           (if-let* ((,buffer (find-buffer-visiting ,filename)))
-               (with-current-buffer ,buffer
-                 (,function t))
-             (with-temp-buffer
-               (insert-file-contents ,filename)
-               (,function nil))))))))
+(defun bazel--call-with-file-buffer (filename function)
+  "Call FUNCTION in some buffer that contains the contents of FILENAME.
+If there’s an existing buffer visiting FILENAME, use that and call
+FUNCTION as (FUNCTION t).  Otherwise, create a new temporary buffer,
+insert the contents of FILENAME there, and call FUNCTION
+as (FUNCTION nil).  In any case, return the value that FUNCTION returns."
+  (declare (ftype (function (string (function boolean t)) t))
+           (indent 1))
+  (cl-check-type filename string)
+  (cl-check-type function function)
+  (if-let* ((buffer (find-buffer-visiting filename)))
+      (with-current-buffer buffer
+        (funcall function t))
+    (with-temp-buffer
+      (insert-file-contents filename)
+      (funcall function nil))))
 
 (defun bazel--consuming-target
     (build-file source-file case-fold-file only-tests)
@@ -1156,38 +1149,39 @@ Return nil if no consuming rule target was found."
   (cl-check-type build-file string)
   (cl-check-type source-file string)
   ;; Prefer a buffer that’s already visiting BUILD-FILE.
-  (bazel--with-file-buffer existing build-file
-    (unless existing (bazel-build-mode))  ; for correct syntax tables
-    (let ((case-fold-search nil)
-          (search-spaces-regexp nil))
-      (save-excursion
-        ;; Don’t widen; if the rule target definition isn’t found within the
-        ;; accessible portion of the current buffer, that’s probably what the
-        ;; user wants.
-        (goto-char (point-min))
-        ;; We perform a simple textual search for rule target definitions with
-        ;; “srcs” attributes that contain references to SOURCE-FILE.  That’s in
-        ;; no way exact, but faster than invoking “bazel query”, and most BUILD
-        ;; files are regular enough for this approach to give acceptable
-        ;; results.
-        (cl-block nil
-          (while (let ((case-fold-search case-fold-file))
-                   (re-search-forward (rx (group (any "\"'"))
-                                          (? ?:) (literal source-file)
-                                          (backref 1))
-                                      nil t))
-            (let ((begin (match-beginning 0))
-                  (end (match-end 0)))
-              (goto-char begin)
-              (python-nav-up-list -1)  ; move to start of attribute value
-              (when (looking-back
-                     (rx symbol-start "srcs" (* blank) ?= (* blank))
-                     (line-beginning-position))
-                (when-let* ((target-name (bazel-current-target-name)))
-                  (when (or (not only-tests) (bazel--in-test-target-p))
-                    (cl-return target-name))))
-              ;; Ensure we don’t loop forever if we ended up in a weird place.
-              (goto-char end))))))))
+  (bazel--call-with-file-buffer build-file
+    (lambda (existing)
+      (unless existing (bazel-build-mode))  ; for correct syntax tables
+      (let ((case-fold-search nil)
+            (search-spaces-regexp nil))
+        (save-excursion
+          ;; Don’t widen; if the rule target definition isn’t found within the
+          ;; accessible portion of the current buffer, that’s probably what the
+          ;; user wants.
+          (goto-char (point-min))
+          ;; We perform a simple textual search for rule target definitions with
+          ;; “srcs” attributes that contain references to SOURCE-FILE.  That’s
+          ;; in no way exact, but faster than invoking “bazel query”, and most
+          ;; BUILD files are regular enough for this approach to give acceptable
+          ;; results.
+          (cl-block nil
+            (while (let ((case-fold-search case-fold-file))
+                     (re-search-forward (rx (group (any "\"'"))
+                                            (? ?:) (literal source-file)
+                                            (backref 1))
+                                        nil t))
+              (let ((begin (match-beginning 0))
+                    (end (match-end 0)))
+                (goto-char begin)
+                (python-nav-up-list -1)     ; move to start of attribute value
+                (when (looking-back
+                       (rx symbol-start "srcs" (* blank) ?= (* blank))
+                       (line-beginning-position))
+                  (when-let* ((target-name (bazel-current-target-name)))
+                    (when (or (not only-tests) (bazel--in-test-target-p))
+                      (cl-return target-name))))
+                ;; Ensure we don’t loop forever if we ended up in a weird place.
+                (goto-char end)))))))))
 
 (defun bazel--target-location (repo-root label)
   "Return an ‘xref-location’ for a Bazel target.
@@ -1347,15 +1341,16 @@ or change the buffer state permanently."
   (cl-check-type filename string)
   (cl-check-type find-function function)
   ;; Prefer a buffer that already visits FILENAME.
-  (bazel--with-file-buffer existing filename
-    (let ((found (funcall find-function)))
-      (if existing
-          ;; If not found, use point to avoid jumping around in the buffer.
-          (xref-make-buffer-location (current-buffer) (or found (point)))
-        (goto-char (or found (point-min)))
-        (xref-make-file-location filename
-                                 (line-number-at-pos)
-                                 (- (point) (line-beginning-position)))))))
+  (bazel--call-with-file-buffer filename
+    (lambda (existing)
+      (let ((found (funcall find-function)))
+        (if existing
+            ;; If not found, use point to avoid jumping around in the buffer.
+            (xref-make-buffer-location (current-buffer) (or found (point)))
+          (goto-char (or found (point-min)))
+          (xref-make-file-location filename
+                                   (line-number-at-pos)
+                                   (- (point) (line-beginning-position))))))))
 
 (defun bazel--complete-targets (prefix only-tests)
   "Find all rule targets starting with the given PREFIX in the current buffer.
@@ -3079,10 +3074,11 @@ with a colon.  This is a helper function for
         (lambda (prefix)
           (cl-check-type prefix string)
           (append
-           (bazel--with-file-buffer existing build-file
-             ;; ‘bazel--complete-targets’ only works in ‘bazel-mode’.
-             (unless existing (bazel-build-mode))
-             (bazel--complete-targets prefix only-tests))
+           (bazel--call-with-file-buffer build-file
+             (lambda (existing)
+               ;; ‘bazel--complete-targets’ only works in ‘bazel-mode’.
+               (unless existing (bazel-build-mode))
+               (bazel--complete-targets prefix only-tests)))
            (unless pattern
              ;; Include source files only if we’re not completing a target
              ;; pattern.  Building a source file makes no sense.
