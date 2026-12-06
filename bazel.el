@@ -2919,30 +2919,6 @@ test targets.  This is a helper function for
           (bazel--target-package-completion-table root nil package
                                                   pattern)))))))
 
-(eval-when-compile
-  (defmacro bazel--make-conjunction (predicate arg &rest body)
-    "Create the logical conjunction of PREDICATE and BODY.
-PREDICATE must be a lexically-bound variable name.  Its value
-should be a predicate function, i.e., a function of one argument.
-Set PREDICATE to a new predicate function that is the logical
-conjunction of PREDICATE and BODY.  Within BODY, ARG is bound to
-the candidate to be tested.  The value of PREDICATE can also be
-nil, which is interpreted as an always-true predicate."
-    (declare (ftype (function (symbol symbol &rest t) t))
-             (debug (symbolp symbolp def-body))
-             (indent 2))
-    (cl-check-type predicate symbol)
-    (cl-check-type arg symbol)
-    (cl-with-gensyms (original)
-      `(let ((,original ,predicate))
-         (cl-check-type ,predicate (or function null))
-         (setq ,predicate (if ,original
-                              (lambda (,arg)
-                                (and ,(macroexp-progn body)
-                                     (funcall ,original ,arg)))
-                            (lambda (,arg) nil nil ,@body)))
-         nil))))
-
 (defun bazel--target-repo-completion-table (root)
   "Return a target completion table for external repository names.
 ROOT is the current repository root directory.  This is a helper function
@@ -3019,8 +2995,8 @@ This is a helper function for
            ;; Restrict completions to valid package names.
            (cons (rx bos (+ (any "A-Z" "a-z" "0-9" ?_ ?- ?.)) eos)
                  completion-regexp-list)))
-      (bazel--make-conjunction predicate candidate
-        (bazel--target-completion-dir-p candidate))
+      (add-function :before-while (var predicate)
+                    #'bazel--target-completion-dir-p)
       (ignore-error file-error
         ;; ‘file-name-completion’ and ‘file-name-all-completions’ always
         ;; return directories as directory names.  Since a directory name
