@@ -1209,11 +1209,18 @@ cc_library(
       (with-current-buffer (car temp-buffers)
         (ert-info ("Error buffer")
           (should (file-equal-p default-directory dir))
-          (should (equal (buffer-string) "pkg/BUILD:5:1: syntax error
+          (pcase-exhaustive (buffer-string)
+            ((rx bos
+                 "Running Buildifier in directory " (+ nonl) "\n\n"
+                 (let command (+ nonl)) " -path=pkg/BUILD -type=bzl -- "
+                 (let temp-file (+ nonl)) ?\n
+                 "pkg/BUILD:5:1: syntax error
 pkg/BUILD # reformat
 
 Process buildifier exited abnormally with code 1
-")))))))
+" eos)
+             (should (file-equal-p command bazel-buildifier-command))
+             (should (file-regular-p temp-file)))))))))
 
 (ert-deftest bazel-buildifier-before-save ()
   (bazel-test--with-workspace dir "buildifier-before-save.org"

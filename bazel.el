@@ -193,18 +193,21 @@ or ‘default’, corresponding to the file types documented at URL
   (interactive "*" bazel-mode)
   (cl-check-type type (member nil build bzl workspace module
                               repo vendor default))
-  (let ((dir default-directory)
-        (input-file buffer-file-name)
-        (temp-buffer (temp-buffer-window-setup "*buildifier*"))
-        (type (or type bazel--buildifier-type))
-        (temp-file (make-nearby-temp-file "buildifier-input-")))
-    ;; Run Buildifier on a file to support remote BUILD files.
+  (let* ((dir default-directory)
+         (input-file buffer-file-name)
+         (temp-buffer (temp-buffer-window-setup "*buildifier*"))
+         (type (or type bazel--buildifier-type))
+         ;; Run Buildifier on a file to support remote BUILD files.
+         (temp-file (make-nearby-temp-file "buildifier-input-"))
+         (command `(,bazel-buildifier-command
+                    ,@(bazel--buildifier-file-flags type input-file)
+                    "--" ,(file-name-unquote (file-local-name temp-file)))))
     (write-region (point-min) (point-max) temp-file nil :silent)
-    (let* ((command `(,bazel-buildifier-command
-                      ,@(bazel--buildifier-file-flags type input-file)
-                      "--"
-                      ,(file-name-unquote (file-local-name temp-file))))
-           (default-directory dir)
+    (with-current-buffer temp-buffer
+      (compilation-insert-annotation "Running Buildifier in directory "
+                                     (abbreviate-file-name dir) "\n\n"
+                                     (combine-and-quote-strings command) ?\n))
+    (let* ((default-directory dir)
            (inhibit-read-only t)
            (process-file-side-effects t)
            (return-code (apply #'process-file (car command) nil temp-buffer
