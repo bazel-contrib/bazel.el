@@ -19,6 +19,7 @@ bazel_dep(name = "rules_cc", version = "0.2.17")
 #+BEGIN_SRC bazel-build :tangle BUILD
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
 cc_library(
     name = "lib",
@@ -29,5 +30,11 @@ cc_binary(
     name = "bin",
     srcs = ["bin.cc"],
     deps = ["//:li"],
+)
+
+cc_test(
+    name = "test",
+    srcs = ["test.cc"],
+    deps = [":l"],
 )
 #+END_SRC

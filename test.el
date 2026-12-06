@@ -1074,34 +1074,44 @@ gets killed early."
           (insert-file-contents (expand-file-name "BUILD" remote-ws) :visit)
           (setq default-directory remote-ws)
           (bazel-build-mode)
-          (let* ((case-fold-search nil)
-                 (search-spaces-regexp nil)
-                 (non-essential t)
-                 (got-args ())
-                 (completion-in-region-function
-                  (lambda (start end collection predicate)
-                    (push (list start end collection predicate) got-args))))
-            (re-search-forward
-             (rx bol (+ blank) "deps = [\"" (group "//:l") (group "i") "\"]"))
-            (let ((want-begin (match-beginning 1))
-                  (want-end (match-end 2))
-                  (point (match-beginning 2))
-                  (string (match-string-no-properties 1)))
-              (goto-char point)
-              (completion-at-point)
-              (pcase got-args
-                (`((,begin ,end ,collection nil))
-                 (should (integer-or-marker-p begin))
-                 (should (integer-or-marker-p end))
-                 (should (= begin want-begin))
-                 (should (= end want-end))
-                 ;; Because the file is remote and ‘non-essential’ is t, we
-                 ;; should run into the path where completion bails out to avoid
-                 ;; disk access.
-                 (should-not (try-completion string collection))
-                 (should-not (all-completions string collection)))
-                (_
-                 (ert-fail (format "Unexpected arguments %S" got-args)))))))))))
+          (pcase-dolist (`(,pattern ,try ,all)
+                         `((,(rx bol (+ blank) "deps = [\""
+                                 (group "//:l") (group "i") "\"]")
+                            ;; Because the file is remote and ‘non-essential’ is
+                            ;; t, we should run into the path where completion
+                            ;; bails out to avoid disk access.
+                            nil nil)
+                           (,(rx bol (+ blank) "deps = [\""
+                                 (group ":l") (group) "\"]")
+                            ;; Even for remote files, completion at point should
+                            ;; find targets defined within the same file.
+                            ":lib" ("lib"))))
+            (ert-info (pattern :prefix "Search pattern: ")
+              (let* ((case-fold-search nil)
+                     (search-spaces-regexp nil)
+                     (non-essential t)
+                     (got-args ())
+                     (completion-in-region-function
+                      (lambda (start end collection predicate)
+                        (push (list start end collection predicate) got-args))))
+                (re-search-forward pattern)
+                (let ((want-begin (match-beginning 1))
+                      (want-end (match-end 2))
+                      (point (match-beginning 2))
+                      (string (match-string-no-properties 1)))
+                  (goto-char point)
+                  (completion-at-point)
+                  (pcase got-args
+                    (`((,begin ,end ,collection nil))
+                     (should (integer-or-marker-p begin))
+                     (should (integer-or-marker-p end))
+                     (should (= begin want-begin))
+                     (should (= end want-end))
+                     (should (equal (try-completion string collection) try))
+                     (should (equal (all-completions string collection) all)))
+                    (_
+                     (ert-fail
+                      (format "Unexpected arguments %S" got-args)))))))))))))
 
 (ert-deftest bazel-test-at-point ()
   (bazel-test--with-workspace dir "test-at-point-elisp.org"
