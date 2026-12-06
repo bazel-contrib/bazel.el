@@ -180,18 +180,6 @@ flag.  See URL
 ‘https://github.com/bazel-contrib/buildtools/blob/v10.2.0/buildifier/config/validation.go#L29’.
 If nil, don’t pass a -type flag to Buildifier.")
 
-(defun bazel--call-with-temp-file (filename function)
-  "Call FUNCTION, deleting FILENAME afterwards.
-Assume that FILENAME is name of a temporary file.  After FUNCTION
-finishes, delete the temporary file."
-  (declare (ftype (function (string (function () t)) t))
-           (indent 1))
-  (cl-check-type filename string)
-  (cl-check-type function function)
-  (unwind-protect
-      (funcall function)
-    (delete-file filename)))
-
 (defun bazel-buildifier (&optional type)
   "Format current buffer using Buildifier.
 If TYPE is nil, detect the file type from the current major mode
@@ -211,36 +199,35 @@ or ‘default’, corresponding to the file types documented at URL
         (type (or type bazel--buildifier-type))
         (temp-file (make-nearby-temp-file "buildifier-input-")))
     ;; Run Buildifier on a file to support remote BUILD files.
-    (bazel--call-with-temp-file temp-file
-      (lambda ()
-        (write-region (point-min) (point-max) temp-file nil :silent)
-        (let* ((command `(,bazel-buildifier-command
-                          ,@(bazel--buildifier-file-flags type input-file)
-                          "--"
-                          ,(file-name-unquote (file-local-name temp-file))))
-               (default-directory dir)
-               (inhibit-read-only t)
-               (process-file-side-effects t)
-               (return-code (apply #'process-file (car command) nil temp-buffer
-                                   nil (cdr command))))
-          (if (eq return-code 0)
-              (progn
-                (insert-file-contents temp-file nil nil nil :replace)
-                (kill-buffer temp-buffer))
-            (with-current-buffer temp-buffer
-              (when-let* ((root (bazel--repo-root (or input-file dir))))
-                ;; Files in Buildifier error messages are local to the
-                ;; repository root.  Make sure that ‘next-error’ finds them.
-                (setq-local default-directory root))
-              (goto-char (point-max))
-              (insert ?\n "Process buildifier "
-                      (if (stringp return-code)
-                          (downcase return-code) ; signal name
-                        (format "exited abnormally with code %d" return-code))
-                      ?\n)
-              (goto-char (point-min))
-              (compilation-minor-mode))
-            (temp-buffer-window-show temp-buffer))))))
+    (write-region (point-min) (point-max) temp-file nil :silent)
+    (let* ((command `(,bazel-buildifier-command
+                      ,@(bazel--buildifier-file-flags type input-file)
+                      "--"
+                      ,(file-name-unquote (file-local-name temp-file))))
+           (default-directory dir)
+           (inhibit-read-only t)
+           (process-file-side-effects t)
+           (return-code (apply #'process-file (car command) nil temp-buffer
+                               nil (cdr command))))
+      (if (eq return-code 0)
+          (progn
+            (insert-file-contents temp-file nil nil nil :replace)
+            (delete-file temp-file)
+            (kill-buffer temp-buffer))
+        (with-current-buffer temp-buffer
+          (when-let* ((root (bazel--repo-root (or input-file dir))))
+            ;; Files in Buildifier error messages are local to the
+            ;; repository root.  Make sure that ‘next-error’ finds them.
+            (setq-local default-directory root))
+          (goto-char (point-max))
+          (insert ?\n "Process buildifier "
+                  (if (stringp return-code)
+                      (downcase return-code) ; signal name
+                    (format "exited abnormally with code %d" return-code))
+                  ?\n)
+          (goto-char (point-min))
+          (compilation-minor-mode))
+        (temp-buffer-window-show temp-buffer))))
   nil)
 
 (defun bazel--buildifier-before-save-hook ()
