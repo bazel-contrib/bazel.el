@@ -1113,23 +1113,6 @@ file."
 (define-obsolete-function-alias 'bazel-show-consuming-rule
   #'bazel-show-consuming-target "2026-04-16")
 
-(defun bazel--call-with-file-buffer (filename function)
-  "Call FUNCTION in some buffer that contains the contents of FILENAME.
-If there’s an existing buffer visiting FILENAME, use that and call
-FUNCTION as (FUNCTION t).  Otherwise, create a new temporary buffer,
-insert the contents of FILENAME there, and call FUNCTION
-as (FUNCTION nil).  In any case, return the value that FUNCTION returns."
-  (declare (ftype (function (string (function boolean t)) t))
-           (indent 1))
-  (cl-check-type filename string)
-  (cl-check-type function function)
-  (if-let* ((buffer (find-buffer-visiting filename)))
-      (with-current-buffer buffer
-        (funcall function t))
-    (with-temp-buffer
-      (insert-file-contents filename)
-      (funcall function nil))))
-
 (defun bazel--consuming-target
     (build-file source-file case-fold-file only-tests)
   "Return the name of the rule target in BUILD-FILE that consumes SOURCE-FILE.
@@ -3287,6 +3270,23 @@ TABLE should provide completion for Bazel targets or target patterns."
   (bazel--completion-table-with-metadata
    table '((category . bazel-target)
            (annotation-function . bazel--annotate))))
+
+(defun bazel--call-with-file-buffer (filename function)
+  "Call FUNCTION in some buffer that contains the contents of FILENAME.
+If there’s an existing buffer visiting FILENAME, use that and call
+FUNCTION as (FUNCTION t).  Otherwise, create a new temporary buffer,
+insert the contents of FILENAME there, and call FUNCTION
+as (FUNCTION nil).  In any case, return the value that FUNCTION returns."
+  (declare (ftype (function (string (function boolean t)) t))
+           (indent 1))
+  (cl-check-type filename string)
+  (cl-check-type function function)
+  (if-let* ((buffer (find-buffer-visiting filename)))
+      (with-current-buffer buffer
+        (funcall function t))
+    (with-temp-buffer
+      (insert-file-contents filename)
+      (funcall function nil))))
 
 (defun bazel--locate-file (filename path &optional suffixes)
   "Variant of ‘locate-file’ that returns quoted filenames.
