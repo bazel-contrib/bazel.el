@@ -220,11 +220,12 @@ or ‘default’, corresponding to the file types documented at URL
             ;; repository root.  Make sure that ‘next-error’ finds them.
             (setq-local default-directory root))
           (goto-char (point-max))
-          (insert ?\n "Process buildifier "
-                  (if (stringp return-code)
-                      (downcase return-code) ; signal name
-                    (format "exited abnormally with code %d" return-code))
-                  ?\n)
+          (compilation-insert-annotation
+           ?\n "Process buildifier "
+           (if (stringp return-code)
+               (downcase return-code) ; signal name
+             (format "exited abnormally with code %d" return-code))
+           ?\n)
           (goto-char (point-min))
           (compilation-minor-mode))
         (temp-buffer-window-show temp-buffer))))
