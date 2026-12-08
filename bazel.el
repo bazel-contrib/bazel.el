@@ -2658,7 +2658,7 @@ repository mapping."
         (message (format-message "Fetching repository mapping for %s..."
                                  (abbreviate-file-name root))))
     (condition-case error
-        (with-delayed-message (0.2 message)
+        (with-delayed-message (0.2 message :temp)
           (with-temp-buffer
             (let* ((coding-system-for-read 'utf-8-unix)
                    (coding-system-for-write 'utf-8-unix)
