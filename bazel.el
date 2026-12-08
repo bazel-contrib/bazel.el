@@ -2654,11 +2654,11 @@ repository mapping."
                    ,@(when non-essential
                        '("--noblock_for_lock" "--preemptible"))
                    "--quiet" "mod" "--lockfile_mode=off" "dump_repo_mapping"
-                   "")))  ; "" denotes the main repository
+                   ""))  ; "" denotes the main repository
+        (message (format-message "Fetching repository mapping for %s..."
+                                 (abbreviate-file-name root))))
     (condition-case error
-        (with-delayed-message
-            (0.2 (format-message "Fetching repository mapping for %s..."
-                                 (abbreviate-file-name root)))
+        (with-delayed-message (0.2 message)
           (with-temp-buffer
             (let* ((coding-system-for-read 'utf-8-unix)
                    (coding-system-for-write 'utf-8-unix)
