@@ -13,7 +13,12 @@
 # limitations under the License.
 
 name: Test
-on: push
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
 
 permissions:
   contents: read
