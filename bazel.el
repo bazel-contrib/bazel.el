@@ -3277,7 +3277,7 @@ If there’s an existing buffer visiting FILENAME, use that and call
 FUNCTION as (FUNCTION t).  Otherwise, create a new temporary buffer,
 insert the contents of FILENAME there, and call FUNCTION
 as (FUNCTION nil).  In any case, return the value that FUNCTION returns."
-  (declare (ftype (function (string (function boolean t)) t))
+  (declare (ftype (function (string (function (boolean) t)) t))
            (indent 1))
   (cl-check-type filename string)
   (cl-check-type function function)
