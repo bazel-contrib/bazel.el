@@ -3098,56 +3098,55 @@ name."
 If LABEL isn’t syntactically valid, return nil.  Otherwise, return an
 object of type ‘bazel--label’.  See URL
 ‘https://bazel.build/concepts/labels#labels-lexical-specification’ for
-the lexical syntax of labels."
+the lexical syntax of labels.
+
+This function rejects labels containing canonical repository names."
   (declare (ftype (function (string) (or null bazel--label))))
   (cl-check-type label string)
   (let ((case-fold-search nil)
         (search-spaces-regexp nil))
-    (pcase (substring-no-properties label)
-      ((rx bos
-           (or
-            ;; @repo//package:target
-            (seq "@" (let repo (+ (not (any ":/"))))
-                 "//" (let package (* (not ?:)))
-                 ?: (let target (+ (not ?:))))
-            ;; @repo//package
-            (seq "@" (let repo (+ (not (any ":/"))))
-                 "//" (let package (+ (not ?:))))
-            ;; @repo
-            ;; This syntax isn’t documented in
-            ;; https://bazel.build/concepts/labels, but follows from
-            ;; https://github.com/bazel-contrib/buildtools/blob/v6.3.3/build/rewrite.go#L260-L261.
-            (seq ?@ (let repo (+ (not (any ":/")))))
-            ;; //package:target
-            (seq "//" (let package (* (not ?:)))
-                 ?: (let target (+ (not ?:))))
-            ;; //package
-            (seq "//" (let package (+ (not ?:))))
-            ;; :target
-            (seq ?: (let target (+ (not ?:))))
-            ;; target
-            (seq (let target (not (any ":/@")) (* (not ?:)))))
-           eos)
-       (unless target (setq target (bazel--default-target repo package)))
-       (and (or (null repo)
-                ;; https://bazel.build/rules/lib/globals/workspace#parameters_3
-                (string-match-p
-                 (rx bos (any "A-Z" "a-z") (* (any "-._" "A-Z" "a-z")) eos)
-                 repo))
-            (or (null package) (string-empty-p package)
-                ;; https://bazel.build/concepts/labels#package-names
-                (string-match-p (rx bos
-                                    (any "A-Z" "a-z" "0-9" ?- ?. ?_)
-                                    (* (any "A-Z" "a-z" "0-9" ?/ ?- ?. ?_))
-                                    eos)
-                                package))
-            ;; https://bazel.build/concepts/labels#target-names
-            (string-match-p (rx bos
-                                (+ (any "a-z" "A-Z" "0-9" ?-
-                                        "!%@^_` \"#$&'()*+,;<=>?[]{|}~/."))
-                                eos)
-                            target)
-            (bazel--make-label repo package target))))))
+    ;; See https://bazel.build/concepts/labels#target-names,
+    ;; https://bazel.build/concepts/labels#package-names, and
+    ;; https://github.com/bazelbuild/bazel/blob/9.3.3/src/main/java/com/google/devtools/build/lib/cmdline/RepositoryName.java#L57-L58.
+    ;; We don’t reject some invalid labels here, e.g. package names starting
+    ;; with a slash, since they don’t interfere with the pattern matching, and
+    ;; Bazel will reject them anyway.
+    (rx-let ((target (seq (+ (any "a-z" "A-Z" "0-9" ?-
+                                  "! \"#$%&'()*+,./;<=>?@[]^_`{|}~"
+                                  nonascii))))
+             (package-char (any "a-z" "A-Z" "0-9" ?-
+                                "! \"#$%&'()*+,.;<=>?@[]^_`{|}~" ?/))
+             (package (* package-char))
+             (package-not-empty (+ package-char))
+             (repo (seq (any "a-z" "A-Z" "0-9")
+                        (* (any ?- ?. ?_ "a-z" "A-Z" "0-9")))))
+      (pcase (substring-no-properties label)
+        ((rx bos
+             (or
+              ;; @repo//package:target
+              (seq ?@ (let repo repo)
+                   "//" (let package package)
+                   ?: (let target target))
+              ;; @repo//package
+              (seq ?@ (let repo repo) "//" (let package package))
+              ;; @repo
+              ;; This syntax isn’t documented in
+              ;; https://bazel.build/concepts/labels, but follows from
+              ;; https://github.com/bazel-contrib/buildtools/blob/v6.3.3/build/rewrite.go#L260-L261.
+              (seq ?@ (let repo repo))
+              ;; //package:target
+              (seq "//" (let package package)
+                   ?: (let target target))
+              ;; //package
+              ;; Note that here the package can’t be empty.
+              (seq "//" (let package package-not-empty))
+              ;; :target
+              (seq ?: (let target target))
+              ;; target
+              (seq (let target target)))
+             eos)
+         (unless target (setq target (bazel--default-target repo package)))
+         (bazel--make-label repo package target))))))
 
 (defun bazel--default-target (repository package)
   "Return the default target name for REPOSITORY and PACKAGE.
