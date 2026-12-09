@@ -1259,7 +1259,7 @@ gets killed early."
 cc_library(
 "))
           (should (eql (buffer-modified-tick) tick-before))))
-      (should (eql (length temp-buffers) 1))
+      (should (length= temp-buffers 1))
       (with-current-buffer (car temp-buffers)
         (ert-info ("Error buffer")
           (should (file-equal-p default-directory dir))
