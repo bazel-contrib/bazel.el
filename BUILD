@@ -69,6 +69,7 @@ elisp_test(
     deps = [
         ":bazel",
         "@go-mode",
+        "@refactor",
         "@rules_elisp//elisp/runfiles",
     ],
 )

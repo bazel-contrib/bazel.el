@@ -1,0 +1,89 @@
+# Copyright 2021-2022, 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+#+PROPERTY: header-args :mkdirp yes :main no
+
+* Test data for testing integration with the ~refactor~ library
+
+The test files contain a non-ASCII character to verify that byte offsets are
+converted correctly.
+
+** No actions
+
+#+BEGIN_SRC bazel-starlark :tangle zero/input.bzl
+# 🐈
+a = 1 // 2
+#+END_SRC
+
+#+BEGIN_SRC bazel-starlark :tangle zero/output.bzl
+# 🐈
+a = 1 // 2
+#+END_SRC
+
+** One action
+
+#+BEGIN_SRC bazel-starlark :tangle one/input.bzl
+# 🐈
+a = 1 / 2
+#+END_SRC
+
+#+BEGIN_SRC bazel-starlark :tangle one/output.bzl
+# 🐈
+a = 1 // 2
+#+END_SRC
+
+** Two actions
+
+#+BEGIN_SRC bazel-starlark :tangle two/input.bzl
+# 🐈
+a = 1 / 2
+c = 3 / 4
+#+END_SRC
+
+Beware: The first refactor changed the buffer, so the byte positions for the
+second refactor would be incorrect.  It should therefore not be applied.
+
+#+BEGIN_SRC bazel-starlark :tangle two/output.bzl
+# 🐈
+a = 1 // 2
+c = 3 / 4
+#+END_SRC
+
+** Buffer not formatted
+
+#+BEGIN_SRC bazel-starlark :tangle not-formatted/input.bzl
+# 🐈
+a = 1/2
+#+END_SRC
+
+#+BEGIN_SRC bazel-starlark :tangle not-formatted/output.bzl
+# 🐈
+a = 1/2
+#+END_SRC
+
+** Syntax error
+
+#+BEGIN_SRC bazel-starlark :tangle error/input.bzl
+# 🐈
+a = 1/
+#+END_SRC
+
+#+BEGIN_SRC bazel-starlark :tangle error/output.bzl
+# 🐈
+a = 1/
+#+END_SRC
+
+# Local Variables:
+# coding: utf-8-unix
+# End:

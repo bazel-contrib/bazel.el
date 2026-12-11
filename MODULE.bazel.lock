@@ -378,7 +378,7 @@
     "@@rules_elisp+//elisp/extensions:elisp.bzl%elisp": {
       "general": {
         "bzlTransitiveDigest": "dlcOP4/XrEWn0/ltsuTPBtZz+P3beiqJYVZUH9NuMq8=",
-        "usagesDigest": "o6AP2PCHdWEy95YtOzETF9HpG3gM2Am6s+hify9qaxo=",
+        "usagesDigest": "p6SryB4lC7++qNWs3dRO+Rs3KYUvBx7dP3Y2OITqUzs=",
         "recordedInputs": [
           "REPO_MAPPING:rules_elisp+,bazel_skylib bazel_skylib+"
         ],
@@ -397,6 +397,18 @@
                 "go-rename.el",
                 "test/**"
               ]
+            }
+          },
+          "refactor": {
+            "repoRuleId": "@@rules_elisp+//elisp/extensions:elisp.bzl%_elisp_http_archive",
+            "attributes": {
+              "urls": [
+                "https://elpa.gnu.org/packages/refactor-0.1.2.tar"
+              ],
+              "integrity": "sha384-XM9FmvTDLjamfGTyMxZBVRoohn1/+paL8zkhRiZ4+iHczI97Iv86f1G3vIwJ7TqU",
+              "strip_prefix": "refactor-0.1.2",
+              "target_name": "refactor",
+              "exclude": []
             }
           }
         },
