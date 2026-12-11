@@ -27,6 +27,7 @@
 (require 'cl-lib)
 (require 'compile)
 (require 'eieio)
+(require 'eldoc)
 (require 'ert)
 (require 'ert-x)
 (require 'faces)
@@ -52,6 +53,7 @@
 
 (require 'elisp/runfiles/runfiles)
 (require 'go-mode)
+(require 'refactor)
 
 (defconst bazel-test--directory
   ;; https://bazel.build/reference/test-encyclopedia#initial-conditions
@@ -1705,6 +1707,93 @@ Process buildifier exited abnormally with code 1
             (should-not (cdr collections))
             (should (equal (all-completions "" (car collections))
                            '("" "ext")))))))))
+
+(ert-deftest bazel/refactor ()
+  (bazel-test--with-workspace workspace "refactor.org"
+    (pcase-dolist (`(,case ,want-actions)
+                   '(("zero" 0)
+                     ("one" 1)
+                     ("two" 2)
+                     ("not-formatted" 0)
+                     ("error" 0)))
+      (ert-info (case :prefix "Test case: ")
+        (let ((dir (file-name-as-directory (expand-file-name case workspace))))
+          (ert-with-test-buffer (:name "input.bzl")
+            (bazel-test--visit dir "input.bzl")
+            (bazel-starlark-mode)
+            (should (equal (refactor-find-backends) '(bazel)))
+            (let* ((eieio-backward-compatibility nil)
+                   (bazel-buildifier-command bazel-test--buildifier)
+                   (actions (refactor (point-min) (point-max))))
+              (should (length= actions want-actions))
+              (seq-do-indexed
+               (lambda (action index)
+                 (ert-info ((number-to-string index) :prefix "Action: ")
+                   (should (refactor-action-p action))
+                   (with-slots (title kind backend) action
+                     (should (string-prefix-p "The \"/\" operator" title))
+                     (should (string-suffix-p (if (eql want-actions 1) "."
+                                                (format ". (%d)" (1+ index)))
+                                              title))
+                     (should (eq kind 'quickfix))
+                     (should (eq backend 'bazel))
+                     (refactor-backend-execute backend action))))
+               actions))
+            (should
+             (equal
+              (buffer-string)
+              (with-temp-buffer
+                (insert-file-contents (expand-file-name "output.bzl" dir))
+                (buffer-string))))))))))
+
+(ert-deftest bazel/refactor/buffer-modified ()
+  (bazel-test--with-workspace dir "refactor.org"
+    (ert-with-test-buffer (:name "input.bzl")
+      (bazel-test--visit dir "one/input.bzl")
+      (bazel-starlark-mode)
+      (should (equal (refactor-find-backends) '(bazel)))
+      (let* ((eieio-backward-compatibility nil)
+             (bazel-buildifier-command bazel-test--buildifier)
+             (actions (refactor (point-min) (point-max))))
+        (insert "# foo\n")
+        (should (length= actions 1))
+        (let ((action (car actions))
+              (tick (buffer-modified-tick)))
+          (should (refactor-action-p action))
+          (with-slots (kind backend) action
+            (should (eq kind 'quickfix))
+            (should (eq backend 'bazel))
+            (refactor-backend-execute backend (car actions)))
+          (should (eql (buffer-modified-tick) tick))))
+      (goto-char (point-min))
+      (should-not (search-forward "//" nil t)))))
+
+(ert-deftest bazel/refactor/eldoc ()
+  (bazel-test--with-workspace dir "refactor.org"
+    (let ((bazel-buildifier-command bazel-test--buildifier))
+      (ert-with-test-buffer (:name "input.bzl")
+        (bazel-test--visit dir "one/input.bzl")
+        (bazel-starlark-mode)
+        ;; refactor.el won’t collect actions if the buffer isn’t displayed.
+        (display-buffer (current-buffer))
+        (let* ((docs-lists ())
+               (refactor-indications '(eldoc-hint))
+               (eldoc-documentation-strategy #'eldoc-documentation-compose)
+               (eldoc-display-functions (list (lambda (docs _interactive)
+                                                (push docs docs-lists)
+                                                nil))))
+          (refactor-suggestion-mode)
+          (eldoc-mode)
+          (eldoc :interactive)
+          ;; Wait for asynchronous action collection.
+          (bazel-test--wait-for "Buildifier finished"
+            (not (bazel-test--buildifier-running-p)))
+          (bazel-test--wait-for "Actions collected"
+            docs-lists)
+          (should (equal
+                   docs-lists
+                   '((("M-x refactor: The \"/\" operator for integer division is deprecated in favor of \"//\"."
+                       :origin refactor-suggestion))))))))))
 
 ;;;; Test helpers
 

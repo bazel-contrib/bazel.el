@@ -107,6 +107,13 @@ If Buildifier is available, the ~bazel-mode-flymake~ backend for Flymake
 provides on-the-fly syntax checking for Bazel files.  For more information
 about Flymake, see [[info:Flymake][Flymake]].
 
+#+CINDEX: Refactor
+#+FINDEX: refactor
+If you have both the ~refactor.el~ library and Buildifier, you can use
+=M-x refactor= to fix some of the issues found by Buildifier automatically.  See
+[[https://elpa.gnu.org/packages/refactor.html][the documentation of the
+library]] for details about the user interface.
+
 #+FINDEX: bazel-buildifier
 #+VINDEX: bazel-buildifier-before-save
 #+KINDEX: C-c C-f

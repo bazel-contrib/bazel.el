@@ -975,6 +975,218 @@ described in URL
                      (gethash "category" warning)
                      (gethash "url" warning)))))
 
+;;;; Refactoring support using Buildifier
+
+;; We don’t add a hard requirement on the ‘refactor’ library; it should only be
+;; loaded when the user actually wants to perform a refactoring.  Note that
+;; things like ‘add-hook’ or ‘cl-defmethod’ work just fine without the library
+;; being loaded.
+
+(add-hook 'refactor-backend-functions #'bazel-refactor-backend)
+
+(defun bazel-refactor-backend ()
+  "Backend for the ‘refactor’ library.
+This gets added to the special hook ‘refactor-backend-functions’, which
+see."
+  (declare (ftype (function () symbol)))
+  (and buffer-file-name
+       (derived-mode-p #'bazel-mode)
+       'bazel))
+
+(cl-defmethod refactor-backend-name ((_backend (eql bazel)))
+  "Return a human-readable-name for the Bazel refactoring backend."
+  "Bazel")
+
+(cl-defmethod refactor-backend-actions ((_backend (eql bazel)) _begin _end
+                                        &key rkind callback _trigger-kind)
+  "Compute refactorings for the Bazel backend.
+See the documentation of the ‘refactor’ library for a description of the
+arguments BACKEND, RKIND, and CALLBACK."
+  (cl-check-type rkind symbol)
+  (cl-check-type callback (or null function))
+  (when-let* ((_ (or (null rkind) (eq rkind 'quickfix)))
+              (file buffer-file-name))
+    (let* ((input (current-buffer))
+           (tick (buffer-chars-modified-tick input))
+           (stdout (generate-new-buffer "*Buildifier output*" :nohook))
+           (command
+            `(,bazel-buildifier-command
+              ,@(bazel--buildifier-file-flags bazel--buildifier-type file)
+              "-mode=check" "-lint=warn" "-format=json")))
+      (cl-flet ((parse ()
+                  (prog1 (bazel--quickfix-actions file input stdout tick)
+                    (kill-buffer stdout))))
+        (if callback
+            ;; Asynchronous mode, use ‘make-process’.
+            ;;
+            ;; We always start a local process, even if visiting a remote
+            ;; filename.  If Buildifier is installed locally, the reports should
+            ;; match well enough.  Starting a remote process via Tramp tends to
+            ;; be way too slow to run as a background operation.
+            ;;
+            ;; We have to generate a throwaway buffer for the standard error to
+            ;; avoid it being mixed with standard output.  Otherwise the
+            ;; standard output could become unparseable.
+            (let* ((stderr (generate-new-buffer "*Buildifier error*" :nohook))
+                   (sentinel (lambda (_process event)
+                               (funcall callback
+                                        (when (string-equal event "finished\n")
+                                          (parse)))
+                               (kill-buffer stderr)
+                               nil))
+                   (process (make-process :name "Buildifier"
+                                          :command command
+                                          :connection-type 'pipe
+                                          :buffer stdout
+                                          :stderr stderr
+                                          :coding 'utf-8-unix
+                                          :sentinel sentinel
+                                          :noquery t)))
+              ;; Widen temporarily, otherwise the returned byte positions will
+              ;; be bogus.
+              (without-restriction
+                (process-send-region process (point-min) (point-max)))
+              (process-send-eof process)
+              :async)
+          ;; Synchronous mode, use ‘process-file’.
+          ;;
+          ;; We could use ‘call-process-region’ as an optimization for local
+          ;; files, but that would make the code more complex, and
+          ;; ‘call-process-region’ creates a temporary file for the input
+          ;; anyway.
+          (let ((stdin (make-nearby-temp-file "buildifier-input-"))
+                (coding-system-for-write 'utf-8-unix)
+                (coding-system-for-read 'utf-8-unix)
+                (write-region-annotate-functions nil)
+                (write-region-post-annotation-function nil)
+                (format-alist nil)
+                (process-file-side-effects nil))
+            ;; Send the entire buffer contents (ignoring restrictions),
+            ;; otherwise the returned byte positions will be bogus.
+            (write-region nil nil stdin nil :silent)
+            (let ((status (apply #'process-file (car command) stdin
+                                 (list stdout nil) nil (cdr command))))
+              (delete-file stdin)
+              (if (eql status 0) (parse)
+                (lwarn '(bazel refactor) :warning
+                       "Buildifer command %S failed with status %S"
+                       command status)
+                nil))))))))
+
+(cl-defmethod refactor-backend-execute ((_backend (eql bazel)) action)
+  "Apply refactorings for the ‘bazel’ backend.
+See the documentation of the ‘refactor’ library for a description of the
+BACKEND and ACTION arguments."
+  (require 'refactor)  ; load only when needed
+  (when-let* ((changeset (bazel--refactor-changeset (oref action data))))
+    (refactor-apply-changeset changeset))
+  nil)
+
+(cl-defstruct (bazel--refactor-data
+               (:constructor nil)
+               (:constructor bazel--make-refactor-data)
+               (:copier nil))
+  "Contains parsed Buildifier output for a single file.
+This is used by ‘refactor-backend-execute’ to construct a changeset.  It
+defines a single file edit operation.  The refactoring should replace
+the bytes [BEGIN-BYTE, END-BYTE) with NEW-TEXT."
+  (buffer nil :read-only t :type buffer
+          :documentation "Buffer visiting the source file")
+  (tick nil :read-only t :type integer
+        :documentation
+        "Value of ‘buffer-chars-modified-tick’ when this object was created")
+  (file nil :read-only t :type string
+        :documentation "Absolute file name")
+  (begin-byte nil :read-only t :type integer
+              :documentation "Zero-based start byte offset into the file")
+  (end-byte nil :read-only t :type integer
+            :documentation "Zero-based end byte offset into the file")
+  (new-text nil :read-only t :type string
+            :documentation "Text to replace the interval with"))
+
+(defun bazel--quickfix-actions (file-name input output tick)
+  "Return a list of refactoring actions of the kind ‘quickfix’.
+FILE-NAME is the name of the file to which the actions apply, and INPUT
+is a buffer visiting FILE-NAME.  OUTPUT should be a live buffer
+containing Buildifier JSON output.  TICK is the return value of
+\(buffer-chars-modified-tick INPUT) before computing the fixes; this is
+used to prevent stale edits.  Return a (possibly empty) list of
+‘refactor-action’ objects; their ‘data’ will be of type
+‘bazel--refactor-data’."
+  (declare (ftype (function (string buffer buffer integer) list)))
+  (cl-check-type file-name string)
+  (cl-check-type input buffer)
+  (cl-check-type output buffer)
+  (cl-check-type tick integer)
+  (let ((json (with-current-buffer output
+                (save-excursion
+                  (goto-char (point-min))
+                  (bazel--json-parse-buffer))))
+        (actions ()))
+    (pcase json
+      ((map ("success" :false)
+            ("files" `[,(map ("formatted" 't) ("valid" 't)
+                             ("warnings" warnings))]))
+       (seq-doseq (warning warnings)
+         (pcase warning
+           ((map ("actionable" 't) ("autoFixable" 't) ("message" message)
+                 ("replacement" (map ("startByte" begin-byte)
+                                     ("endByte" end-byte)
+                                     ("newText" new-text))))
+            (require 'refactor) ; load only when needed
+            (push (refactor-action :title message
+                                   :kind 'quickfix
+                                   :preferred nil
+                                   :backend 'bazel
+                                   :data (bazel--make-refactor-data
+                                          :buffer input
+                                          :tick tick
+                                          :file file-name
+                                          :begin-byte begin-byte
+                                          :end-byte end-byte
+                                          :new-text new-text))
+                  actions))))))
+    (cl-callf nreverse actions)
+    ;; ‘refactor’ deduplicates actions based on their title, but we do want
+    ;; to allow multiple warnings with the same title.  So we append a
+    ;; number to make the messages unique if necessary.
+    (eieio-declare-slots title)
+    (when (cdr actions)
+      (dolist (group (seq-group-by (lambda (a) (oref a title)) actions))
+        (let ((actions (cdr group)))
+          (when (cdr actions)
+            (cl-loop for a in actions and i from 1
+                     do (cl-callf concat (oref a title) (format " (%d)" i)))))))
+    actions))
+
+(defun bazel--refactor-changeset (data)
+  "Return a refactor changeset for DATA.
+DATA should be a ‘bazel--refactor-data’ object.  If the original buffer
+hasn’t been modified in the meantime, return a non-empty changeset,
+i.e., a list of ‘refactor-operation’ objects."
+  (declare (ftype (function (bazel--refactor-data) list)))
+  (cl-check-type data bazel--refactor-data)
+  (let ((buffer (bazel--refactor-data-buffer data))
+        (tick (bazel--refactor-data-tick data))
+        (file (bazel--refactor-data-file data))
+        (begin-byte (bazel--refactor-data-begin-byte data))
+        (end-byte (bazel--refactor-data-end-byte data))
+        (new-text (bazel--refactor-data-new-text data)))
+    (and (buffer-live-p buffer)
+         (eql tick (buffer-chars-modified-tick buffer))
+         (equal file (buffer-file-name buffer))
+         (with-current-buffer buffer
+           ;; We always send the buffer texts using the ‘utf-8-unix’ coding
+           ;; system, so we have to use it here as well.
+           (when-let* ((begin (filepos-to-bufferpos begin-byte nil 'utf-8-unix))
+                       (end (filepos-to-bufferpos end-byte nil 'utf-8-unix)))
+             (list (refactor-file-edit :file file
+                                       :edits `((,begin ,end ,new-text)))))))))
+
+(declare-function refactor-action "refactor" (&rest slots))
+(declare-function refactor-file-edit "refactor" (&rest slots))
+(declare-function refactor-apply-changeset "refactor" (operations &rest keys))
+
 ;;;; XRef backend
 
 ;; This backend is optimized for speed, not correctness.  This means that we
