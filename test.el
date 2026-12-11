@@ -50,12 +50,24 @@
 (require 'which-func)
 (require 'xref)
 
+(require 'elisp/runfiles/runfiles)
 (require 'go-mode)
 
 (defconst bazel-test--directory
   ;; https://bazel.build/reference/test-encyclopedia#initial-conditions
   (substitute-in-file-name "$TEST_SRCDIR/$TEST_WORKSPACE/")
   "Directory with data dependencies for this package.")
+
+(defvar bazel-test--log nil
+  "File name of the //dev:log program.")
+
+(defvar bazel-test--buildifier nil
+  "File name of the Buildifier program.")
+
+(cl-destructuring-bind (log buildifier) command-line-args-left
+  (setq command-line-args-left nil
+        bazel-test--log (elisp/runfiles/rlocation log)
+        bazel-test--buildifier (elisp/runfiles/rlocation buildifier)))
 
 ;;;; Helper macros
 
@@ -87,7 +99,9 @@ first using ‘bazel-test--tangle’."
            (bazel-test--set-up-workspace ,workspace ,output-base)
            (prog2 (when-let* ((,file ,org-file))
                     (bazel-test--tangle ,workspace ,file))
-               (let ((,name (file-name-as-directory ,workspace)))
+               (let ((process-environment
+                      (append (elisp/runfiles/env-vars) process-environment))
+                     (,name (file-name-as-directory ,workspace)))
                  ,@body)
              (delete-directory ,dir :recursive))))))
 
@@ -127,13 +141,11 @@ See Info node ‘(ert) erts files’."
   (bazel-test--with-workspace dir "flymake.org"
     (ert-with-test-buffer (:name "buildifier.bzl")
       (insert-file-contents (expand-file-name "buildifier.bzl" dir) :visit)
-      (let ((bazel-buildifier-command (expand-file-name "buildifier" dir))
+      (let ((bazel-buildifier-command bazel-test--buildifier)
             (flymake-diagnostic-functions '(bazel-mode-flymake))
             (warning-minimum-log-level :debug)
             (diagnostics ()))
         (skip-unless (file-executable-p bazel-buildifier-command))
-        ;; Make the fake Buildifier report immediately.
-        (write-region "" nil (expand-file-name "signal" dir) nil nil nil 'excl)
         (flymake-mode)
         (flymake-start)
         (should (flymake-is-running))
@@ -191,23 +203,28 @@ gets killed early."
   (ert-with-message-capture messages
     (bazel-test--with-workspace dir "flymake.org"
       (let ((bazel-buildifier-command (expand-file-name "buildifier" dir))
-            (warning-minimum-log-level :debug))
+            (warning-minimum-log-level :debug)
+            (signal-file (expand-file-name "signal" dir)))
         (skip-unless (file-executable-p bazel-buildifier-command))
-        (ert-with-test-buffer (:name "buildifier.bzl")
-          (insert-file-contents (expand-file-name "buildifier.bzl" dir) :visit)
-          (let ((flymake-diagnostic-functions '(bazel-mode-flymake)))
-            (flymake-mode)
-            (flymake-start)
-            (should (flymake-is-running))
-            (should (equal (flymake-running-backends) '(bazel-mode-flymake))))
-          ;; Wait for a Buildifier process to start before killing the buffer.
-          (bazel-test--wait-for "Waiting for Buildifier process to start"
-            (bazel-test--buildifier-running-p)))
-        ;; Now allow the fake Buildifier to proceed.
-        (write-region "" nil (expand-file-name "signal" dir) nil nil nil 'excl)
-        ;; Wait for fake Buildifier to finish.
-        (bazel-test--wait-for "Waiting for Buildifier process to finish"
-          (not (bazel-test--buildifier-running-p)))))
+        (with-environment-variables
+            (("BUILDIFIER_PROGRAM" (file-name-unquote bazel-test--buildifier))
+             ("BUILDIFIER_SIGNAL_FILE" (file-name-unquote signal-file)))
+          (ert-with-test-buffer (:name "buildifier.bzl")
+            (insert-file-contents (expand-file-name "buildifier.bzl" dir)
+                                  :visit)
+            (let ((flymake-diagnostic-functions '(bazel-mode-flymake)))
+              (flymake-mode)
+              (flymake-start)
+              (should (flymake-is-running))
+              (should (equal (flymake-running-backends) '(bazel-mode-flymake))))
+            ;; Wait for a Buildifier process to start before killing the buffer.
+            (bazel-test--wait-for "Waiting for Buildifier process to start"
+              (bazel-test--buildifier-running-p)))
+          ;; Now allow the fake Buildifier to proceed.
+          (write-region "" nil signal-file nil nil nil 'excl)
+          ;; Wait for fake Buildifier to finish.
+          (bazel-test--wait-for "Waiting for Buildifier process to finish"
+            (not (bazel-test--buildifier-running-p))))))
     ;; This shouldn’t have caused any warnings or errors.
     (should-not (string-match-p (rx bol (or "Emergency" "Error" "Warning"))
                                 messages))))
@@ -1234,31 +1251,40 @@ gets killed early."
              "foobar"))))
 
 (ert-deftest bazel-buildifier/success ()
-  (bazel-test--with-workspace dir "buildifier-success.org"
-    (let ((bazel-buildifier-command (expand-file-name "buildifier" dir))
-          (case-fold-search nil))
-      (pcase-dolist (`(,type ,args)
-                     '((nil "-type=bzl")
-                       (workspace "-type=workspace")
-                       (default "-type=default")))
-        (ert-info ((symbol-name type) :prefix "Explicit type: ")
-          (ert-with-test-buffer (:name "input")
-            (insert "input")
-            (bazel-starlark-mode)
-            (bazel-buildifier type)
-            (should (equal (buffer-string) "output\n")))
-          (pcase-dolist (`(,file ,expected)
-                         `(("input" ,(rx bos eos))
-                           ("args" ,(rx bos (literal args) " -- " (+ nonl) ?\n
-                                        eos))))
-            (ert-info (file :prefix "File: ")
+  (bazel-test--with-workspace dir nil
+    (let ((bazel-buildifier-command bazel-test--log)
+          (case-fold-search nil)
+          (args-file (expand-file-name "args" dir))
+          (status-file (expand-file-name "status" dir))
+          (stderr-file (expand-file-name "stderr" dir)))
+      (with-environment-variables
+          (("LOG_PROGRAM" (file-name-unquote bazel-test--buildifier))
+           ("LOG_ARGS_FILE" (file-name-unquote args-file))
+           ("LOG_STATUS_FILE" (file-name-unquote status-file))
+           ("LOG_STDERR_FILE" (file-name-unquote stderr-file)))
+        (pcase-dolist (`(,type . ,args)
+                       '((nil "-type=bzl")
+                         (workspace "-type=workspace")
+                         (default "-type=default")))
+          (ert-info ((symbol-name type) :prefix "Explicit type: ")
+            (ert-with-test-buffer (:name "input")
+              (insert "FOO='bar'")
+              (bazel-starlark-mode)
+              (bazel-buildifier type)
+              (should (equal (buffer-string) "FOO = \"bar\"\n")))
+            (pcase-dolist
+                (`(,file ,want)
+                 `((,args-file ,(rx bos (literal (string-join args "\n")) eol))
+                   (,status-file ,(rx bos "0" eos))
+                   (,stderr-file ,(rx bos eos))))
               (ert-with-test-buffer (:name file)
-                (insert-file-contents (expand-file-name file dir))
-                (should (looking-at-p expected))))))))))
+                (insert-file-contents file)
+                (ert-info ((buffer-string) :prefix "Contents: ")
+                  (should (looking-at-p want)))))))))))
 
 (ert-deftest bazel-buildifier/failure ()
   (bazel-test--with-workspace dir "buildifier.org"
-    (let ((bazel-buildifier-command (expand-file-name "buildifier" dir))
+    (let ((bazel-buildifier-command bazel-test--buildifier)
           (temp-buffers nil))
       (ert-with-test-buffer (:name "BUILD")
         (insert-file-contents (expand-file-name "pkg/BUILD" dir) :visit)
@@ -1291,28 +1317,34 @@ Process buildifier exited abnormally with code 1
              (should (file-regular-p temp-file)))))))))
 
 (ert-deftest bazel-buildifier-before-save ()
-  (bazel-test--with-workspace dir "buildifier-before-save.org"
+  (bazel-test--with-workspace dir nil
     (let ((input-file (expand-file-name "input" dir))
           (marker-file (expand-file-name "ok" dir))
-          (bazel-buildifier-command (expand-file-name "buildifier" dir)))
-      (write-region "" nil input-file nil nil nil 'excl)
-      (pcase-dolist (`(,bazel-buildifier-before-save ,expected)
-                     '((nil "input\n") (t "output\n")))
-        (ert-info ((symbol-name bazel-buildifier-before-save)
-                   :prefix "Value of ‘bazel-buildifier-before-save’: ")
-          (delete-file marker-file)
-          (ert-with-test-buffer (:name input-file)
-            (insert-file-contents input-file :visit)
-            (setq default-directory (file-name-directory input-file)
-                  buffer-file-truename input-file)
-            (bazel-starlark-mode)
-            (insert "input\n")
-            (should (buffer-modified-p))
-            (save-buffer)
-            (should-not (buffer-modified-p))
-            (should (equal (buffer-string) expected)))
-          (should (eq bazel-buildifier-before-save
-                      (file-exists-p marker-file))))))))
+          (bazel-buildifier-command bazel-test--log))
+      (with-environment-variables
+          (("LOG_PROGRAM" (file-name-unquote bazel-test--buildifier))
+           ("LOG_ARGS_FILE" null-device)
+           ("LOG_STATUS_FILE" (file-name-unquote marker-file))
+           ("LOG_STDERR_FILE" null-device))
+        (pcase-dolist (`(,bazel-buildifier-before-save ,expected)
+                       '((nil "FOO='bar'\n") (t "FOO = \"bar\"\n")))
+          (ert-info ((symbol-name bazel-buildifier-before-save)
+                     :prefix "Value of ‘bazel-buildifier-before-save’: ")
+            (write-region "" nil input-file nil nil nil 'excl)
+            (delete-file marker-file)
+            (ert-with-test-buffer (:name input-file)
+              (insert-file-contents input-file :visit)
+              (setq default-directory (file-name-directory input-file)
+                    buffer-file-truename input-file)
+              (bazel-starlark-mode)
+              (insert "FOO='bar'\n")
+              (should (buffer-modified-p))
+              (save-buffer)
+              (should-not (buffer-modified-p))
+              (should (equal (buffer-string) expected)))
+            (should (eq bazel-buildifier-before-save
+                        (file-exists-p marker-file)))
+            (delete-file input-file)))))))
 
 (ert-deftest bazel-insert-dependency ()
   (skip-unless (executable-find vc-git-program))

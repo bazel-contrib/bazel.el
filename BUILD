@@ -57,10 +57,19 @@ elisp_test(
         # due to https://github.com/bazelbuild/bazel/issues/10560.
         "test.el",
     ],
-    data = glob(["testdata/*"]) + ["test.erts"],
+    args = [
+        "$(rlocationpath //dev:log)",
+        "$(rlocationpath @buildifier)",
+    ],
+    data = glob(["testdata/*"]) + [
+        "test.erts",
+        "//dev:log",
+        "@buildifier",
+    ],
     deps = [
         ":bazel",
         "@go-mode",
+        "@rules_elisp//elisp/runfiles",
     ],
 )
 

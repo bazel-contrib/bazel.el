@@ -27,125 +27,17 @@ def foo(bar):
     a = 1 / 2
 #+END_SRC
 
-To make the Flymake test hermetic, we generate Buildifier output statically and
-tangle the output when running the test.  Execute this code block with
-=C-c C-v C-e= to regenerate the Buildifier output:
+We provide a wrapper Buildifier binary that waits for the file =signal= to
+exist; you can use this to simulate a “slow” Buildifier.  The script requires
+the environment variables =BUILDIFIER_PROGRAM= and =BUILDIFIER_SIGNAL_FILE= to
+be set.
 
-#+BEGIN_SRC sh :noweb yes :results output scalar :wrap "src js :tangle buildifier.json"
-buildifier -mode=check -lint=warn -format=json -v -path=buildifier.bzl <<'EOF'
-<<starlark>>
-EOF
-#+END_SRC
-
-#+RESULTS:
-#+BEGIN_SRC js :tangle buildifier.json
-{
-    "success": false,
-    "files": [
-        {
-            "filename": "buildifier.bzl",
-            "formatted": true,
-            "valid": true,
-            "warnings": [
-                {
-                    "start": {
-                        "line": 1,
-                        "column": 1
-                    },
-                    "end": {
-                        "line": 1,
-                        "column": 2
-                    },
-                    "category": "module-docstring",
-                    "actionable": true,
-                    "autoFixable": false,
-                    "message": "The file has no module docstring.\nA module docstring is a string literal (not a comment) which should be the first statement of a file (it may follow comment lines).",
-                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#module-docstring"
-                },
-                {
-                    "start": {
-                        "line": 1,
-                        "column": 9
-                    },
-                    "end": {
-                        "line": 1,
-                        "column": 12
-                    },
-                    "category": "unused-variable",
-                    "actionable": true,
-                    "autoFixable": false,
-                    "message": "Variable \"bar\" is unused. Please remove it.",
-                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable"
-                },
-                {
-                    "start": {
-                        "line": 2,
-                        "column": 5
-                    },
-                    "end": {
-                        "line": 2,
-                        "column": 12
-                    },
-                    "category": "function-docstring-header",
-                    "actionable": true,
-                    "autoFixable": false,
-                    "message": "The docstring for the function \"foo\" should start with a one-line summary.",
-                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#function-docstring-header"
-                },
-                {
-                    "start": {
-                        "line": 3,
-                        "column": 5
-                    },
-                    "end": {
-                        "line": 3,
-                        "column": 6
-                    },
-                    "category": "unused-variable",
-                    "actionable": true,
-                    "autoFixable": false,
-                    "message": "Variable \"a\" is unused. Please remove it.",
-                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable"
-                },
-                {
-                    "start": {
-                        "line": 3,
-                        "column": 9
-                    },
-                    "end": {
-                        "line": 3,
-                        "column": 14
-                    },
-                    "category": "integer-division",
-                    "actionable": true,
-                    "autoFixable": true,
-                    "message": "The \"/\" operator for integer division is deprecated in favor of \"//\".",
-                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#integer-division",
-                    "replacement": {
-                        "startByte": 37,
-                        "endByte": 37,
-                        "newText": "/"
-                    }
-                }
-            ]
-        }
-    ]
-}
-#+END_SRC
-
-We also provide a “fake” Buildifier binary that only emits our canned output.
-It waits for the file =signal= to exist; you can use this to simulate a “slow”
-Buildifier.
-
-#+BEGIN_SRC sh :tangle buildifier :shebang "#!/bin/sh" :var dir=(file-name-unquote (expand-file-name default-directory))
-# Fake waiting for file input.
-cat > /dev/null
-
+#+BEGIN_SRC sh :tangle buildifier :shebang "#!/bin/sh"
 # Wait for signal file to exist.
-while [ ! -e "${dir:?}/signal" ]; do
+while [ ! -e "${BUILDIFIER_SIGNAL_FILE:?}" ]; do
   sleep 1
 done
 
-# Fake some Buildifier output.
-cat -- "${dir:?}/buildifier.json"
+# Run the actual Buildifier program.
+exec "${BUILDIFIER_PROGRAM:?}" "$@"
 #+END_SRC

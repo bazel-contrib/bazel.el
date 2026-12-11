@@ -1,4 +1,6 @@
-# Copyright 2021-2022, 2026 Google LLC
+#!/bin/sh
+
+# Copyright 2026 Philipp Stephani
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -12,17 +14,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-#+PROPERTY: header-args :mkdirp yes :main no
+# Logging process wrapper.  Requires LOG_PROGRAM, LOG_ARGS_FILE, LOG_STATUS_FILE
+# and LOG_STDERR_FILE to be set in the environment.
 
-* Test data for ~bazel-buildifier-before-save~
+set -fu
 
-** Mock Buildifier command
+printf '%s\n' "$@" > "${LOG_ARGS_FILE:?}"
 
-#+BEGIN_SRC sh :tangle buildifier :shebang #!/bin/sh :var dir=(file-name-unquote default-directory)
-set -efu
-cd "${dir:?}"
-cat > /dev/null   # don’t exit before reading input
-for arg; do : ; done  # get last argument
-echo output > "${arg:?}"
-touch ok
-#+END_SRC
+{
+    {
+        command -- "${LOG_PROGRAM:?}" "$@" 2>&1 1>&3
+        printf %s "$?" > "${LOG_STATUS_FILE:?}"
+    } | tee -- "${LOG_STDERR_FILE:?}" 1>&2
+} 3>&1
+
+exit "$(cat -- "${LOG_STATUS_FILE:?}")"
