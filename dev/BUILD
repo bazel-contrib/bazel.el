@@ -14,6 +14,7 @@
 
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 
 package(
     default_package_metadata = ["//:package_metadata"],
@@ -37,4 +38,11 @@ select_file(
     name = "bazel.elc",
     srcs = "//:bazel",
     subpath = "bazel.elc",
+)
+
+sh_binary(
+    name = "log",
+    testonly = True,
+    srcs = ["log.sh"],
+    visibility = ["//:__pkg__"],
 )

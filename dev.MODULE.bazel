@@ -14,6 +14,8 @@
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)
 bazel_dep(name = "rules_pkg", version = "1.4.0", dev_dependency = True)
+bazel_dep(name = "rules_shell", version = "0.10.0", dev_dependency = True)
+bazel_dep(name = "buildifier_prebuilt", version = "10.3.0", dev_dependency = True, repo_name = "buildifier")
 
 # Install go-mode only for testing.
 elisp = use_extension("@rules_elisp//elisp/extensions:elisp.bzl", "elisp", dev_dependency = True)
