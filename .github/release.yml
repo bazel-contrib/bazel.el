@@ -20,7 +20,7 @@ changelog:
     labels:
       - internal
     authors:
-      - renovate
+      - 'renovate[bot]'
   categories:
     - title: Enhancements
       labels:
