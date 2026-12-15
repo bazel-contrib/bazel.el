@@ -23,6 +23,8 @@ printf '%s\n' "$@" > "${LOG_ARGS_FILE:?}"
 
 {
     {
+        # Note that Dash doesn’t support “1>&3-” here, even though it’s required
+        # by POSIX.
         command -- "${LOG_PROGRAM:?}" "$@" 2>&1 1>&3
         printf %s "$?" > "${LOG_STATUS_FILE:?}"
     } | tee -- "${LOG_STDERR_FILE:?}" 1>&2

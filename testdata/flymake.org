@@ -38,6 +38,7 @@ while [ ! -e "${BUILDIFIER_SIGNAL_FILE:?}" ]; do
   sleep 1
 done
 
-# Run the actual Buildifier program.
+# Run the actual Buildifier program.  Note that Dash doesn’t support “--” here,
+# even though it’s required by POSIX.
 exec "${BUILDIFIER_PROGRAM:?}" "$@"
 #+END_SRC
