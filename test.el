@@ -160,19 +160,29 @@ See Info node ‘(ert) erts files’."
                     "def foo(bar):"
                     ,(concat "The file has no module docstring. "
                              "[module-docstring] "
-                             "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#module-docstring)"))
+                             "(https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#module-docstring)"))
+                   (9
+                    "bar"
+                    ,(concat "Variable \"bar\" is unused. Please remove it. "
+                             "[unused-variable] "
+                             "(https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable)"))
                    (19
                     "\"\"\" \"\"\""
                     ,(concat "The docstring for the function \"foo\" "
                              "should start with a one-line summary. "
                              "[function-docstring-header] "
-                             "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#function-docstring-header)"))
+                             "(https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#function-docstring-header)"))
+                   (31
+                    "a"
+                    ,(concat "Variable \"a\" is unused. Please remove it. "
+                             "[unused-variable] "
+                             "(https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable)"))
                    (35
                     "1 / 2"
                     ,(concat "The \"/\" operator for integer division "
                              "is deprecated in favor of \"//\". "
                              "[integer-division] "
-                             "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#integer-division)")))))))))
+                             "(https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#integer-division)")))))))))
 
 (ert-deftest bazel-mode-flymake/source-buffer-killed ()
   "Unit test for the ‘bazel-mode-flymake’ Flymake backend.
