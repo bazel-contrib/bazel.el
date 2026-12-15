@@ -58,8 +58,24 @@ EOF
                     },
                     "category": "module-docstring",
                     "actionable": true,
+                    "autoFixable": false,
                     "message": "The file has no module docstring.\nA module docstring is a string literal (not a comment) which should be the first statement of a file (it may follow comment lines).",
-                    "url": "https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#module-docstring"
+                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#module-docstring"
+                },
+                {
+                    "start": {
+                        "line": 1,
+                        "column": 9
+                    },
+                    "end": {
+                        "line": 1,
+                        "column": 12
+                    },
+                    "category": "unused-variable",
+                    "actionable": true,
+                    "autoFixable": false,
+                    "message": "Variable \"bar\" is unused. Please remove it.",
+                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable"
                 },
                 {
                     "start": {
@@ -72,8 +88,24 @@ EOF
                     },
                     "category": "function-docstring-header",
                     "actionable": true,
+                    "autoFixable": false,
                     "message": "The docstring for the function \"foo\" should start with a one-line summary.",
-                    "url": "https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#function-docstring-header"
+                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#function-docstring-header"
+                },
+                {
+                    "start": {
+                        "line": 3,
+                        "column": 5
+                    },
+                    "end": {
+                        "line": 3,
+                        "column": 6
+                    },
+                    "category": "unused-variable",
+                    "actionable": true,
+                    "autoFixable": false,
+                    "message": "Variable \"a\" is unused. Please remove it.",
+                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#unused-variable"
                 },
                 {
                     "start": {
@@ -86,8 +118,14 @@ EOF
                     },
                     "category": "integer-division",
                     "actionable": true,
+                    "autoFixable": true,
                     "message": "The \"/\" operator for integer division is deprecated in favor of \"//\".",
-                    "url": "https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#integer-division"
+                    "url": "https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#integer-division",
+                    "replacement": {
+                        "startByte": 37,
+                        "endByte": 37,
+                        "newText": "/"
+                    }
                 }
             ]
         }
