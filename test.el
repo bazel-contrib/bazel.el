@@ -148,24 +148,28 @@ See Info node ‘(ert) erts files’."
           (ert-info ((prin1-to-string diag))
             (should (eq (flymake-diagnostic-buffer diag) (current-buffer)))
             (should (eq (flymake-diagnostic-type diag) :warning))
-            (push (list (buffer-substring-no-properties
-                         (flymake-diagnostic-beg diag)
-                         (flymake-diagnostic-end diag))
-                        (flymake-diagnostic-text diag))
-                  diagnostics)))
+            (let ((begin (flymake-diagnostic-beg diag))
+                  (end (flymake-diagnostic-end diag)))
+              (push (list begin
+                          (buffer-substring-no-properties begin end)
+                          (flymake-diagnostic-text diag))
+                    diagnostics))))
         (should (seq-set-equal-p
                  diagnostics
-                 `(("\"\"\" \"\"\""
+                 `((19
+                    "\"\"\" \"\"\""
                     ,(concat "The docstring for the function \"foo\" "
                              "should start with a one-line summary. "
                              "[function-docstring-header] "
                              "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#function-docstring-header)"))
-                   ("1 / 2"
+                   (35
+                    "1 / 2"
                     ,(concat "The \"/\" operator for integer division "
                              "is deprecated in favor of \"//\". "
                              "[integer-division] "
                              "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#integer-division)"))
-                   ("def foo(bar):"
+                   (1
+                    "def foo(bar):"
                     ,(concat "The file has no module docstring. "
                              "[module-docstring] "
                              "(https://github.com/bazelbuild/buildtools/blob/master/WARNINGS.md#module-docstring)")))))))))
