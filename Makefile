@@ -25,8 +25,6 @@ INSTALL ?= install
 INSTALL_PROGRAM = $(INSTALL)
 INSTALL_DATA = $(INSTALL) -m 644
 INSTALL_BAZELFLAGS = --config=release $(BAZELFLAGS)
-GIT = git
-GH = gh
 
 all: MODULE.bazel.lock
 	$(BAZEL) build $(BAZELFLAGS) -- //...
