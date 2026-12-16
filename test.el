@@ -140,7 +140,7 @@ See Info node ‘(ert) erts files’."
   "Unit test for the ‘bazel-mode-flymake’ Flymake backend."
   (bazel-test--with-workspace dir "flymake.org"
     (ert-with-test-buffer (:name "buildifier.bzl")
-      (insert-file-contents (expand-file-name "buildifier.bzl" dir) :visit)
+      (bazel-test--visit dir "buildifier.bzl")
       (let ((bazel-buildifier-command bazel-test--buildifier)
             (flymake-diagnostic-functions '(bazel-mode-flymake))
             (warning-minimum-log-level :debug)
@@ -208,8 +208,7 @@ gets killed early."
             (("BUILDIFIER_PROGRAM" (file-name-unquote bazel-test--buildifier))
              ("BUILDIFIER_SIGNAL_FILE" (file-name-unquote signal-file)))
           (ert-with-test-buffer (:name "buildifier.bzl")
-            (insert-file-contents (expand-file-name "buildifier.bzl" dir)
-                                  :visit)
+            (bazel-test--visit dir "buildifier.bzl")
             (let ((flymake-diagnostic-functions '(bazel-mode-flymake)))
               (flymake-mode)
               (flymake-start)
@@ -232,9 +231,7 @@ gets killed early."
   (let ((definitions ()))
     (bazel-test--with-workspace dir "xref.org"
       (ert-with-test-buffer (:name "BUILD")
-        (insert-file-contents (expand-file-name "BUILD" dir) :visit)
-        (setq default-directory dir
-              buffer-file-truename buffer-file-name)
+        (bazel-test--visit dir "BUILD")
         (bazel-build-mode)
         (let ((case-fold-search nil)
               (search-spaces-regexp nil)
@@ -291,7 +288,7 @@ gets killed early."
                (jumps 0)
                (xref-after-jump-hook (list (lambda () (cl-incf jumps)))))
           (ert-with-test-buffer (:name "aaa.cc")
-            (insert-file-contents (expand-file-name "aaa.cc" dir) :visit)
+            (bazel-test--visit dir "aaa.cc")
             (ert-simulate-command '(bazel-show-consuming-target)))
           (should (eql jumps 1))
           (should (eq (current-buffer) build-buffer))
@@ -313,7 +310,7 @@ gets killed early."
   "Unit test for ‘find-file-at-point’ support."
   (bazel-test--with-workspace dir "find-file-at-point.org"
     (ert-with-test-buffer (:name "aaa.c")
-      (insert-file-contents (expand-file-name "pkg/aaa.c" dir) :visit)
+      (bazel-test--visit dir "pkg/aaa.c")
       (let ((case-fold-search nil)
             (search-spaces-regexp nil))
         (search-forward "\"" (line-end-position))
@@ -330,8 +327,7 @@ gets killed early."
 (ert-deftest bazel-build-mode/fill ()
   "Check that magic comments are left alone."
   (ert-with-test-buffer (:name "BUILD")
-    (insert-file-contents
-     (expand-file-name "testdata/fill.BUILD" bazel-test--directory))
+    (bazel-test--visit bazel-test--directory "testdata/fill.BUILD")
     (bazel-build-mode)
     (let ((before (buffer-string)))
       (while (search-forward "# Test paragraph" nil t)
@@ -356,7 +352,7 @@ gets killed early."
              ;; We set the compilation directory to a subdirectory.  Bazel still
              ;; prints filenames relative to the workspace root.
              (compilation-directory (expand-file-name "package/" dir)))
-        (insert-file-contents (expand-file-name "bazel.out" dir))
+        (bazel-test--visit dir "bazel.out")
         (compilation-minor-mode)
         (ert-info ("Deprecation warning")
           (compilation-next-error 1)
@@ -386,7 +382,7 @@ gets killed early."
   "Check that ‘imenu’ finds BUILD rule targets."
   (bazel-test--with-workspace dir "xref.org"
     (ert-with-test-buffer (:name "BUILD")
-      (insert-file-contents (expand-file-name "BUILD" dir))
+      (bazel-test--visit dir "BUILD")
       (bazel-build-mode)
       (let ((imenu-use-markers nil))
         (should (equal (funcall imenu-create-index-function)
@@ -487,12 +483,9 @@ gets killed early."
   "Test coverage parsing and display."
   ;; Set up a fake repository and execution root.  We use DIR for both.
   (bazel-test--with-workspace dir "coverage.org"
-    (let* ((package-dir (expand-file-name "src/main/java/example" dir))
-           (library (expand-file-name "Example.java" package-dir)))
+    (let ((package-dir (expand-file-name "src/main/java/example" dir)))
       (ert-with-test-buffer (:name "Example.java")
-        (insert-file-contents library :visit)
-        (setq default-directory (file-name-directory library)
-              buffer-file-truename library)
+        (bazel-test--visit package-dir "Example.java")
         (java-mode)
         (let ((case-fold-search nil)
               (search-spaces-regexp nil))
@@ -984,7 +977,7 @@ gets killed early."
                       ("in_inner = 1" "foo.inner" "inner")
                       ("in_foo = 2" "foo"))))
       (ert-with-test-buffer (:name file)
-        (insert-file-contents (expand-file-name file dir) :visit)
+        (bazel-test--visit dir file)
         (normal-mode)
         (let ((case-fold-search nil)
               (search-spaces-regexp nil))
@@ -1028,7 +1021,7 @@ gets killed early."
     (write-region "" nil (expand-file-name "package/BUILD" dir))
     (write-region "" nil (expand-file-name "package/test.cc" dir))
     (ert-with-test-buffer (:name "test.cc")
-      (insert-file-contents (expand-file-name "package/test.cc" dir) :visit)
+      (bazel-test--visit dir "package/test.cc")
       (pcase-dolist
           (`(,default-directory ,want-commands)
            `((,dir
@@ -1046,8 +1039,7 @@ gets killed early."
   "Test for ‘completion-at-point’ in ‘bazel-mode’."
   (bazel-test--with-workspace dir "completion-at-point.org"
     (ert-with-test-buffer (:name "BUILD")
-      (insert-file-contents (expand-file-name "BUILD" dir) :visit)
-      (setq default-directory dir)
+      (bazel-test--visit dir "BUILD")
       (bazel-build-mode)
       (let* ((case-fold-search nil)
              (search-spaces-regexp nil)
@@ -1100,8 +1092,7 @@ gets killed early."
         (dolist (file '("MODULE.bazel" "BUILD"))
           (copy-file (expand-file-name file local-ws) remote-ws))
         (ert-with-test-buffer (:name "BUILD")
-          (insert-file-contents (expand-file-name "BUILD" remote-ws) :visit)
-          (setq default-directory remote-ws)
+          (bazel-test--visit remote-ws "BUILD")
           (bazel-build-mode)
           (pcase-dolist (`(,pattern ,try ,all)
                          `((,(rx bol (+ blank) "deps = [\""
@@ -1145,7 +1136,7 @@ gets killed early."
 (ert-deftest bazel-test-at-point ()
   (bazel-test--with-workspace dir "test-at-point-elisp.org"
     (ert-with-test-buffer (:name "foo.el")
-      (insert-file-contents (expand-file-name "foo.el" dir) :visit)
+      (bazel-test--visit dir "foo.el")
       (emacs-lisp-mode)
       (let ((case-fold-search nil)
             (search-spaces-regexp nil))
@@ -1153,7 +1144,7 @@ gets killed early."
         ;; Point is on a test case, but the consuming target is not a test rule.
         (should-error (bazel-test-at-point) :type 'user-error)))
     (ert-with-test-buffer (:name "foo-test.el")
-      (insert-file-contents (expand-file-name "foo-test.el" dir) :visit)
+      (bazel-test--visit dir "foo-test.el")
       (emacs-lisp-mode)
       (cl-letf* ((case-fold-search nil)
                  (search-spaces-regexp nil)
@@ -1173,7 +1164,7 @@ gets killed early."
   "Test ‘bazel-test-at-point’ in ‘python-mode’."
   (bazel-test--with-workspace dir "test-at-point-python.org"
     (ert-with-test-buffer (:name "py_test.py")
-      (insert-file-contents (expand-file-name "py_test.py" dir) :visit)
+      (bazel-test--visit dir "py_test.py")
       (python-mode)
       (cl-letf* ((case-fold-search nil)
                  (search-spaces-regexp nil)
@@ -1196,7 +1187,7 @@ gets killed early."
   "Test ‘bazel-test-at-point’ in ‘c++-mode’."
   (bazel-test--with-workspace dir "test-at-point-c++.org"
     (ert-with-test-buffer (:name "cc_test.cc")
-      (insert-file-contents (expand-file-name "cc_test.cc" dir) :visit)
+      (bazel-test--visit dir "cc_test.cc")
       (c++-mode)
       (cl-letf* ((case-fold-search nil)
                  (search-spaces-regexp nil)
@@ -1219,7 +1210,7 @@ gets killed early."
   "Test ‘bazel-test-at-point’ in ‘go-mode’."
   (bazel-test--with-workspace dir "test-at-point-go.org"
     (ert-with-test-buffer (:name "go_test.go")
-      (insert-file-contents (expand-file-name "go_test.go" dir) :visit)
+      (bazel-test--visit dir "go_test.go")
       (go-mode)
       (cl-letf* ((case-fold-search nil)
                  (search-spaces-regexp nil)
@@ -1285,7 +1276,7 @@ gets killed early."
     (let ((bazel-buildifier-command bazel-test--buildifier)
           (temp-buffers nil))
       (ert-with-test-buffer (:name "BUILD")
-        (insert-file-contents (expand-file-name "pkg/BUILD" dir) :visit)
+        (bazel-test--visit dir "pkg/BUILD")
         (bazel-starlark-mode)
         (let ((tick-before (buffer-modified-tick))
               (temp-buffer-window-show-hook
@@ -1331,9 +1322,7 @@ Process buildifier exited abnormally with code 1
             (write-region "" nil input-file nil nil nil 'excl)
             (delete-file marker-file)
             (ert-with-test-buffer (:name input-file)
-              (insert-file-contents input-file :visit)
-              (setq default-directory (file-name-directory input-file)
-                    buffer-file-truename input-file)
+              (bazel-test--visit dir input-file)
               (bazel-starlark-mode)
               (insert "FOO='bar'\n")
               (should (buffer-modified-p))
@@ -1388,7 +1377,7 @@ Process buildifier exited abnormally with code 1
 (ert-deftest bazelrc-ffap ()
   (bazel-test--with-workspace dir "bazelrc.org"
     (ert-with-test-buffer (:name ".bazelrc")
-      (insert-file-contents (expand-file-name ".bazelrc" dir) :visit)
+      (bazel-test--visit dir ".bazelrc")
       (bazelrc-mode)
       (let ((case-fold-search nil)
             (search-spaces-regexp nil))
@@ -1541,7 +1530,7 @@ Process buildifier exited abnormally with code 1
   "Test completion for ‘bazel-test’."
   (bazel-test--with-workspace dir "target-completion-root.org"
     (ert-with-test-buffer (:name "foo_test.py")
-      (insert-file-contents (expand-file-name "foo_test.py" dir) :visit)
+      (bazel-test--visit dir "foo_test.py")
       (cl-letf* ((completing-read-args ())
                  (completing-read-function
                   (lambda (&rest args)
@@ -1568,7 +1557,7 @@ Process buildifier exited abnormally with code 1
                   (push (cons program args) commands)
                   0)))
       (ert-with-test-buffer (:name "Bazel output")
-        (insert-file-contents (expand-file-name "bazel.out" workspace))
+        (bazel-test--visit workspace "bazel.out")
         (let ((bazel-fix-visibility t)
               (default-directory (expand-file-name "lib/" workspace)))
           (run-hook-with-args 'compilation-finish-functions
@@ -1635,7 +1624,7 @@ Process buildifier exited abnormally with code 1
 (ert-deftest bazel-find-package-dir/no-package ()
   (bazel-test--with-workspace dir nil
     (ert-with-test-buffer (:name "MODULE.bazel")
-      (insert-file-contents (expand-file-name "MODULE.bazel" dir) :visit)
+      (bazel-test--visit dir "MODULE.bazel")
       (should-error (ert-simulate-command '(bazel-find-package-dir))
                     :type 'user-error))))
 
@@ -1643,7 +1632,7 @@ Process buildifier exited abnormally with code 1
   (bazel-test--with-workspace dir nil
     (make-empty-file (expand-file-name "BUILD" dir))
     (ert-with-test-buffer (:name "MODULE.bazel")
-      (insert-file-contents (expand-file-name "MODULE.bazel" dir) :visit)
+      (bazel-test--visit dir "MODULE.bazel")
       (ert-simulate-command '(bazel-find-package-dir))
       (should (derived-mode-p #'dired-mode))
       (should (file-equal-p default-directory dir)))))
@@ -1671,7 +1660,7 @@ Process buildifier exited abnormally with code 1
 (ert-deftest bazel-find-repo-root/root-dir ()
   (bazel-test--with-workspace dir nil
     (ert-with-test-buffer (:name "MODULE.bazel")
-      (insert-file-contents (expand-file-name "MODULE.bazel" dir) :visit)
+      (bazel-test--visit dir "MODULE.bazel")
       (ert-simulate-command '(bazel-find-repo-root))
       (should (derived-mode-p #'dired-mode))
       (should (file-equal-p default-directory dir)))))
@@ -1689,7 +1678,7 @@ Process buildifier exited abnormally with code 1
 (ert-deftest bazel-find-external-repo ()
   (bazel-test--with-workspace dir "find-external-repo.org"
     (ert-with-test-buffer (:name "MODULE.bazel")
-      (insert-file-contents (expand-file-name "MODULE.bazel" dir) :visit)
+      (bazel-test--visit dir "MODULE.bazel")
       (let ((bazel-command (list (expand-file-name "bazel.mock" dir))))
         (ert-info ("Main repository is not accepted")
           (should-error (bazel-find-external-repo "") :type 'user-error))
@@ -1777,11 +1766,30 @@ See Info node ‘(org) Extracting Source Code’."
       ;; ‘file-name-unquote’ is required due to https://bugs.gnu.org/80718.
       ;; TODO: Remove file-name-unquote once we drop support
       ;; for Emacs 30 and 31.
-      (insert-file-contents (file-name-unquote temp-file) :visit)
-      (setq default-directory (file-name-directory temp-file))
+      (bazel-test--visit directory (file-name-unquote temp-file))
       (org-mode)
       (org-babel-tangle))
     (delete-file temp-file))
+  nil)
+
+(defun bazel-test--visit (dir file)
+  "Visit FILE in the current buffer.
+FILE should be a file name relative to DIR.  The full name of the file
+to visit is constructed as (expand-file-name FILE DIR)."
+  (declare (ftype (function (string string) null)))
+  (cl-check-type dir string)
+  (cl-check-type file string)
+  ;; We expand FILE ourselves and don’t use the return value of
+  ;; ‘insert-file-contents’ since the latter loses quoting.
+  (let ((absolute (expand-file-name file dir)))
+    (insert-file-contents absolute :visit)
+    ;; Simulate a few aspects of ‘find-file’.  Some functions require
+    ;; ‘default-directory’ to be set as usual, and ‘find-buffer-visiting’ checks
+    ;; the buffer’s true name and file number.
+    (setq buffer-file-number (file-attribute-file-identifier
+                              (file-attributes absolute))
+          buffer-file-truename (abbreviate-file-name (file-truename absolute))
+          default-directory (file-name-directory absolute)))
   nil)
 
 (defun bazel-test--fake-registry (directory)
