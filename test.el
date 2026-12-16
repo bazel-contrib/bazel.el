@@ -145,7 +145,6 @@ See Info node ‘(ert) erts files’."
             (flymake-diagnostic-functions '(bazel-mode-flymake))
             (warning-minimum-log-level :debug)
             (diagnostics ()))
-        (skip-unless (file-executable-p bazel-buildifier-command))
         (flymake-mode)
         (flymake-start)
         (should (flymake-is-running))
@@ -205,7 +204,6 @@ gets killed early."
       (let ((bazel-buildifier-command (expand-file-name "buildifier" dir))
             (warning-minimum-log-level :debug)
             (signal-file (expand-file-name "signal" dir)))
-        (skip-unless (file-executable-p bazel-buildifier-command))
         (with-environment-variables
             (("BUILDIFIER_PROGRAM" (file-name-unquote bazel-test--buildifier))
              ("BUILDIFIER_SIGNAL_FILE" (file-name-unquote signal-file)))
