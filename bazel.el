@@ -605,9 +605,10 @@ Return a hashtable mapping package names to their most recent versions."
       ;; with NULL characters.  See
       ;; https://bazel.build/external/registry#index_registry for the directory
       ;; structure.  Instead of parsing the metadata.json files, we take the
-      ;; module names and versions from the filenames.
-      (vc-git-command t 0 nil "ls-tree" "-r" "-z" "--name-only" "--"
-                      "HEAD" "modules")
+      ;; module names and versions from the filenames.  We pass --git-dir so
+      ;; this works even if the safe.bareRepository configuration option is set.
+      (vc-git-command t 0 nil "--git-dir=." "ls-tree" "-r" "-z" "--name-only"
+                      "--" "HEAD" "modules")
       (progress-reporter-update reporter 2)
       (goto-char (point-min))
       ;; Look for source.json files and take module names and versions from
